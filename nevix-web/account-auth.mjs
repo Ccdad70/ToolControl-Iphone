@@ -6,9 +6,10 @@ const status=document.querySelector('#account-status');
 const mode=document.querySelector('#account-mode');
 const buttons=document.querySelectorAll('[data-mode]');
 const say=x=>{status.textContent=x;};
+const recoveryLink=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
 const {sb,config}=await connectNevix();
 const redirectTo=config.accountPage;
-let recovery=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
+let recovery=recoveryLink;
 let currentUser=null;
 let busy=false;
 function display(next){
@@ -22,7 +23,7 @@ function display(next){
   const show=item.dataset.field.split(' ').includes(next);item.hidden=!show;
   for(const input of item.querySelectorAll('input')){input.disabled=!show;input.required=show&&input.dataset.optional!=='true';}
  }
- document.querySelector('#account-submit').textContent=({signup:'Crear cuenta',login:'Entrar',reset:'Enviar enlace',recovery:'Guardar nueva contraseña',profile:'Completar perfil'})[next];
+ document.querySelector('#account-submit').textContent=({signup:'Crear cuenta gratis',login:'Iniciar sesión',reset:'Enviar enlace',recovery:'Guardar nueva contraseña',profile:'Completar perfil'})[next];
  document.querySelector('#account-signout').hidden=!currentUser;
 }
 async function loadAccount(){
