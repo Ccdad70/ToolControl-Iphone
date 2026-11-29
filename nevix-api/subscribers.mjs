@@ -20,7 +20,7 @@ function validate(data){
  if(!emailPattern.test(email)||email.length>254)throw fail(400,'Correo electrónico inválido.');
  if(!/^[\p{L}\p{M} '’-]{2,80}$/u.test(firstName)||!/^[\p{L}\p{M} '’-]{2,80}$/u.test(lastName))throw fail(400,'Ingresa tu nombre y apellido.');
  if(!/^[VE]\d{5,9}$/.test(cedula))throw fail(400,'Ingresa tu cédula venezolana con prefijo V o E.');
- if(!/^\+584\d{9}$/.test(phone))throw fail(400,'Ingresa un teléfono móvil venezolano válido.');
+ if(!/^\+584\d{9}$/.test(phone))throw fail(400,'Ingresa un teléfono válido con código +58.');
  if(typeof data.password!=='string'||data.password.length<12||data.password.length>128)throw fail(400,'La contraseña debe tener entre 12 y 128 caracteres.');
  if(data.password!==data.confirmPassword)throw fail(400,'Las contraseñas no coinciden.');
  if(data.consent!==true)throw fail(400,'Debes aceptar el aviso de privacidad.');
