@@ -194,11 +194,18 @@ const server=http.createServer(async(req,res)=>{
   // Preserve signed media and already-authorized family viewers. All administrative operations require the verified owner as well as the existing server key.
   const publicRead=req.method==='GET'&&['/api/private/status','/api/private/netflix-settings','/api/private/ad-settings'].includes(url.pathname);
   const familyRead=req.method==='GET'&&['/api/private/catalog','/api/private/stream','/api/private/dubbing/status'].includes(url.pathname)&&!req.headers['x-nevix-admin-key'];
-  if(!publicRead&&!familyRead&&!videoTokenRequest){
+  const ownerRead=req.method==='GET'&&['/api/private/catalog','/api/private/stream','/api/private/dubbing/status','/api/private/admin/catalog'].includes(url.pathname)&&Boolean(req.headers.authorization);
+  let verifiedOwnerRead=false;
+  if(ownerRead){
+   const access=await authorizeAdministrator(req.headers.authorization,nevixAuthConfig);
+   if(access!==200){send(res,access,{error:'administrator_required'});return;}
+   verifiedOwnerRead=true;
+  }
+  if(!publicRead&&!familyRead&&!videoTokenRequest&&!verifiedOwnerRead){
    const access=await authorizeAdministrator(req.headers.authorization,nevixAuthConfig);
    if(access!==200){send(res,access,{error:'administrator_required',message:'Acceso exclusivo de la cuenta administradora de NÉVIX TV.'});return;}
   }
-  await privateFilms.handle(req,res,url);return;
+  await privateFilms.handle(req,res,url,{verifiedOwnerRead});return;
  }
  if(req.method!=='GET'){send(res,405,{error:'method_not_allowed'});return;}
  try{
