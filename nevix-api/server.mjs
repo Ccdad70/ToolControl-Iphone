@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createSubscriberService } from './subscribers.mjs';
 import { createPrivateFilmService } from './private-films.mjs';
 import { mediaToolsReady } from './private-remux-r2.mjs';
 const PORT=Number(process.env.PORT||10000);
@@ -164,12 +165,13 @@ async function movieLink(id){
  });
 }
 const privateFilms=createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin:ORIGIN});
+const subscribers=createSubscriberService({send});
 const server=http.createServer(async(req,res)=>{
  if(req.method==='OPTIONS'){
   if(String(req.url||'').startsWith('/api/private/upload/part'))
    console.log('NÉVIX MP4 upload preflight: origin_ok='+(req.headers.origin===ORIGIN));
   if(req.headers.origin&&req.headers.origin!==ORIGIN){send(res,403,{error:'origin_not_allowed'});return;}
-  res.writeHead(204,{'access-control-allow-origin':ORIGIN,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'Content-Type, X-Nevix-Access-Code, X-Nevix-Admin-Key','access-control-max-age':'600'});res.end();return;
+  res.writeHead(204,{'access-control-allow-origin':ORIGIN,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'Content-Type, Authorization, X-Nevix-Access-Code, X-Nevix-Admin-Key','access-control-max-age':'600'});res.end();return;
  }
  const url=new URL(req.url||'/','http://localhost');
  if(req.method==='POST'&&(url.pathname==='/api/private/upload/start'||url.pathname==='/api/private/upload/part'&&url.searchParams.get('part')==='1'))
@@ -180,6 +182,7 @@ const server=http.createServer(async(req,res)=>{
  // catalog, administration, uploads, or requests coming from another origin.
  const videoTokenRequest=['/api/private/video','/api/private/dub-source','/api/private/dub-audio'].includes(url.pathname)&&(req.method==='GET'||req.method==='HEAD');
  if(req.headers.origin!==ORIGIN&&!(videoTokenRequest&&!req.headers.origin)){send(res,403,{error:'origin_not_allowed'});return;}
+ if(url.pathname.startsWith('/api/subscribers/')){await subscribers.handle(req,res,url);return;}
  if(url.pathname.startsWith('/api/private/')){await privateFilms.handle(req,res,url);return;}
  if(req.method!=='GET'){send(res,405,{error:'method_not_allowed'});return;}
  try{
