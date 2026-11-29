@@ -7,6 +7,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 const PREFIX='peliculas/';
 const INDEX='nevix-meta/peliculas.json';
 const NETFLIX_SETTINGS_KEY='nevix-meta/netflix-catalog-settings.json';
+const AD_SETTINGS_KEY='nevix-meta/advertising-settings-v1.json';
 const MAX_UPLOAD=5*1024*1024*1024-1024;
 const SUPPORTED=/\.(?:mp4|m4v|mkv|avi|mov|webm|wmv|mpeg|mpg|ts|m2ts)$/i;
 const OUTPUT_MP4=/\.mp4$/i;
@@ -86,6 +87,20 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
   netflixConfig=enabled;netflixCacheAt=Date.now();
   return enabled;
  }
+ // Advertising preference is isolated from all movie files and other settings.
+ const approvedAdIds=[...new Set(string(process.env.NEVIX_AD_APPROVED_IDS).split(',').map(x=>x.trim()).filter(x=>/^priv-[a-f0-9]{24}$/.test(x)))];
+ async function adPreference(){
+  try{
+   const response=await client.send(new GetObjectCommand({Bucket:bucket,Key:AD_SETTINGS_KEY}));
+   const value=JSON.parse(await response.Body.transformToString());
+   if(typeof value.enabled!=='boolean')throw Error('invalid_ad_setting');
+   return value.enabled;
+  }catch(error){
+   if(error?.name==='NoSuchKey'||error?.name==='NotFound'||error?.$metadata?.httpStatusCode===404)return false;
+   throw error;
+  }
+ }
+ function adPolicy(enabled){return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],providerReady:false,approvedIds:approvedAdIds,commercialAdsActive:false};}
  const auth=(req,key)=>safeSame(string(req.headers[key==='admin'?'x-nevix-admin-key':'x-nevix-access-code']),key==='admin'?admin:family);
  const reply=(res,code,data)=>send(res,code,data);
  async function body(req,maxBytes=8192){
@@ -281,6 +296,18 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
  }
  async function handle(req,res,url){
   try{
+   if(url.pathname==='/api/private/ad-settings'){
+    if(!configured)return reply(res,503,{error:'settings_unavailable'});
+    if(req.method==='GET')return reply(res,200,adPolicy(await adPreference()));
+    if(req.method==='POST'){
+     if(!auth(req,'admin'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
+     const data=await body(req);
+     if(typeof data.enabled!=='boolean')return reply(res,400,{error:'invalid_enabled'});
+     await client.send(new PutObjectCommand({Bucket:bucket,Key:AD_SETTINGS_KEY,ContentType:'application/json',Body:JSON.stringify({enabled:data.enabled,version:1,updatedAt:new Date().toISOString()})}));
+     return reply(res,200,{ok:true,...adPolicy(data.enabled)});
+    }
+    return reply(res,405,{error:'method_not_allowed'});
+   }
    if(url.pathname==='/api/private/netflix-settings'){
     if(req.method==='GET')return reply(res,200,{enabled:await netflixEnabled(),scope:'global'});
     if(req.method==='POST'){
