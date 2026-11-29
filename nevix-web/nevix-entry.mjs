@@ -7,6 +7,7 @@ async function start(){
   location.replace('./account-preview.html'+location.search+location.hash);return;
  }
  const {sb}=await connectNevix();
+ let isAdmin=false;
  async function verify(){
   const {data,error}=await sb.auth.getSession();
   if(error)throw error;
@@ -14,15 +15,22 @@ async function start(){
   const user=await sb.auth.getUser();
   if(user.error){if([401,403].includes(user.error.status)){toAccount();return false;}throw user.error;}
   if(!user.data.user?.email_confirmed_at){toAccount();return false;}
+  let verifiedAdmin=false;
+  if(String(user.data.user.email||'').toLowerCase()==='tvnevix@gmail.com'){
+   const r=await fetch('https://nevix-catalog-api.onrender.com/api/account/role',{headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:AbortSignal.timeout(10000)});
+   if(!r.ok)throw Error('No se pudo verificar el administrador');
+   verifiedAdmin=(await r.json()).administrator===true;
+  }
+  if(Object.hasOwn(window,'nevixIsAdministrator')&&window.nevixIsAdministrator!==verifiedAdmin){location.reload();return false;}
+  isAdmin=verifiedAdmin;
+  if(isAdmin)return true;
   const profile=await sb.from('nevix_profiles').select('user_id').eq('user_id',user.data.user.id).maybeSingle();
   if(profile.error)throw profile.error;
   if(!profile.data){toAccount();return false;}
   return true;
  }
  if(!await verify())return;
- let isAdmin=false;
  const getToken=async()=>{const {data,error}=await sb.auth.getSession();if(error||!data.session)throw Error('Sesión no disponible');return data.session.access_token;};
- try{const r=await fetch('https://nevix-catalog-api.onrender.com/api/account/role',{headers:{Authorization:'Bearer '+await getToken()},cache:'no-store',signal:AbortSignal.timeout(10000)});if(r.ok){const role=await r.json();isAdmin=role.administrator===true;}}catch(_){}
  Object.defineProperty(window,'nevixIsAdministrator',{value:isAdmin,writable:false,configurable:false});
  window.nevixAdminToken=async()=>{if(!isAdmin)throw Error('Acceso exclusivo de administración');return await getToken();};
  document.documentElement.dataset.nevixAdministrator=String(isAdmin);
