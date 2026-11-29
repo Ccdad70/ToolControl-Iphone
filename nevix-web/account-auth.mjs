@@ -19,53 +19,116 @@ let planRevision=0;
 const billingButton=document.getElementById('account-stripe-checkout');
 const billingStatus=document.getElementById('account-stripe-status');
 const billingApi='https://nevix-catalog-api.onrender.com';
+const offer=document.getElementById('account-premium-offer');
+billingButton.disabled=true;
+billingButton.textContent='Suscribirme por $1.50 al mes';
+for(const p of offer.querySelectorAll('p'))if(p.querySelector('small'))p.textContent='Renovación automática mensual. Puedes cancelar cuando quieras; conservarás Premium hasta finalizar el período pagado.';
+const overviewNote=overview.querySelector('small');
+if(overviewNote)overviewNote.textContent='Suscripción mensual renovable. Cancela desde Mi cuenta en cualquier momento.';
+offer.after(billingStatus);
+const management=document.createElement('div');
+management.className='premium-offer';management.hidden=true;
+const manageTitle=document.createElement('strong');manageTitle.textContent='Gestionar suscripción';
+const dates=document.createElement('p');dates.setAttribute('aria-live','polite');
+const cancelButton=document.createElement('button');cancelButton.type='button';cancelButton.textContent='Cancelar suscripción';
+const reactivateButton=document.createElement('button');reactivateButton.type='button';reactivateButton.textContent='Reactivar renovación automática';
+const portalButton=document.createElement('button');portalButton.type='button';portalButton.textContent='Actualizar método de pago y ver facturas';
+for(const b of [cancelButton,reactivateButton,portalButton]){b.hidden=true;b.disabled=true;b.style.marginTop='8px';}
+management.append(manageTitle,dates,cancelButton,reactivateButton,portalButton);
+billingStatus.before(management);
+let billingBusy=false,localBillingNotice='';
 async function billingRequest(path,method='GET'){
  const {data,error}=await sb.auth.getSession();
- if(error||!data.session)throw Error('session unavailable');
- const r=await fetch(billingApi+path,{method,headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:AbortSignal.timeout(25000)});
+ if(error||!data.session)throw Error('session_unavailable');
+ const r=await fetch(billingApi+path,{method,headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:AbortSignal.timeout(65000)});
  const result=await r.json();
  if(!r.ok)throw Error(result.error||'stripe_unavailable');
  return result;
 }
-async function showTestBilling(revision){
- billingButton.disabled=true;billingStatus.textContent='Comprobando Stripe…';
- const params=new URLSearchParams(location.search),returnState=params.get('stripe'),session=params.get('session_id');
- try{
-  const state=await billingRequest('/api/stripe/test-status'+(returnState==='success'&&session?'?session_id='+encodeURIComponent(session):''));
-  if(revision!==planRevision)return;
-  if(state.status==='disabled'){billingStatus.textContent='Pagos de prueba temporalmente no disponibles.';return;}
-  if(state.status==='active_test'){
-   billingStatus.textContent='Pago de prueba confirmado por Stripe. Membresía de prueba vigente hasta '+new Date(state.premiumUntil).toLocaleDateString('es')+'. Tu plan real no se modificó.';
-   billingButton.hidden=true;
-  }else{
-   billingButton.hidden=false;billingButton.disabled=false;
-   billingStatus.textContent=returnState==='cancel'?'Pago cancelado. No se realizó ningún cargo.':returnState==='success'?'El pago de prueba aún no está confirmado. Recarga para comprobarlo.':'Disponible para probar con una tarjeta de prueba de Stripe.';
-  }
-  if(returnState==='cancel'||state.status==='active_test')history.replaceState(null,'',location.pathname+'?manage=1');
- }catch{if(revision===planRevision){billingButton.hidden=false;billingButton.disabled=false;billingStatus.textContent='No se pudo verificar Stripe. Intenta nuevamente.';}}
-}
-billingButton.addEventListener('click',async()=>{
- if(billingButton.disabled||!currentUser)return;
- billingButton.disabled=true;billingStatus.textContent='Abriendo Stripe…';
- try{
-  const result=await billingRequest('/api/create-checkout-session','POST');
-  const url=new URL(result.url);
-  if(url.origin!=='https://checkout.stripe.com')throw Error('invalid_checkout');
-  location.assign(url.href);
- }catch(e){billingStatus.textContent=e.message==='stripe_test_subscription_exists'?'Ya existe una suscripción de prueba. Recarga para comprobar su estado.':'No se pudo iniciar el pago de prueba. Intenta nuevamente.';billingButton.disabled=false;}
-});
-function hidePlan(){planRevision++;planCard.hidden=true;options.hidden=false;overview.hidden=false;}
-async function showPlan(premium){
- const revision=++planRevision;
- options.hidden=true;overview.hidden=true;planCard.hidden=false;
+function dateText(value){const d=new Date(value||'');return Number.isFinite(d.getTime())?d.toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'}):'';}
+function paintPlan(premium){
  document.getElementById('account-plan-label').textContent=premium?'Plan: Premium':'Plan: Free';
  document.getElementById('account-plan-description').textContent=premium?'Disfruta de NÉVIX TV sin su publicidad.':'Tu plan gratuito incluye publicidad cada 25 minutos de reproducción efectiva cuando el servicio esté habilitado.';
- document.getElementById('account-premium-offer').hidden=Boolean(premium);
+ offer.hidden=Boolean(premium);
  const indicator=document.getElementById('account-ad-indicator'),label=document.getElementById('account-ad-label'),detail=document.getElementById('account-ad-detail');
  indicator.dataset.on=String(!premium);label.textContent=premium?'Publicidad desactivada':'Publicidad incluida';
  detail.textContent=premium?'Tu membresía excluye los anuncios de NÉVIX.':'La publicidad comercial está pendiente de conexión.';
- if(premium)return;
- void showTestBilling(revision);
+}
+async function showLiveBilling(revision,initialPremium){
+ billingButton.disabled=true;billingButton.hidden=true;management.hidden=true;
+ for(const b of [cancelButton,reactivateButton,portalButton]){b.hidden=true;b.disabled=true;}
+ billingStatus.textContent='Comprobando la suscripción con Stripe…';
+ const params=new URLSearchParams(location.search),returnState=params.get('stripe');
+ try{
+  const state=await billingRequest('/api/stripe/live-status');
+  if(revision!==planRevision)return initialPremium;
+  if(!state.available){billingStatus.textContent='Los pagos reales todavía no están disponibles.';return initialPremium;}
+  const premium=state.linked?Boolean(state.premiumUntil&&Date.parse(state.premiumUntil)>Date.now()):initialPremium;
+  paintPlan(premium);
+  billingButton.hidden=state.checkoutAvailable!==true||premium;
+  billingButton.disabled=billingButton.hidden;
+  if(state.hasSubscription||state.portalAvailable){
+   management.hidden=false;
+   const messages=[];
+   if(premium&&dateText(state.premiumUntil))messages.push('Premium vigente hasta el '+dateText(state.premiumUntil)+'.');
+   if(state.cancelScheduled&&dateText(state.cancelAt))messages.push('Renovación cancelada. No habrá otro cobro automático y tu membresía termina el '+dateText(state.cancelAt)+'.');
+   else if(dateText(state.nextChargeAt))messages.push('Próxima renovación: '+dateText(state.nextChargeAt)+'.');
+   if(!premium&&state.hasSubscription)messages.push('No hay una mensualidad pagada vigente. Revisa tu método de pago.');
+   dates.textContent=messages.join(' ');
+   cancelButton.hidden=state.canCancel!==true;cancelButton.disabled=cancelButton.hidden;
+   reactivateButton.hidden=state.canReactivate!==true;reactivateButton.disabled=reactivateButton.hidden;
+   portalButton.hidden=state.portalAvailable!==true;portalButton.disabled=portalButton.hidden;
+  }
+  billingStatus.textContent=localBillingNotice||(returnState==='cancel'?'Proceso de compra cerrado. Consulta tu estado antes de volver a pagar.':returnState==='success'?(premium?'Pago confirmado y Premium activo.':'Stripe aún no ha confirmado una mensualidad pagada. Recarga para verificar.'):(state.checkoutAvailable||state.hasSubscription||premium?'':'Las suscripciones nuevas todavía no están disponibles.'));
+  localBillingNotice='';
+  if(returnState==='cancel'||(returnState==='success'&&premium))history.replaceState(null,'',location.pathname+'?manage=1');
+  return premium;
+ }catch{
+  if(revision===planRevision){billingButton.disabled=true;billingButton.hidden=true;billingStatus.textContent='No se pudo comprobar Stripe. Recarga la página antes de realizar cambios.';}
+  return initialPremium;
+ }
+}
+async function openStripe(path,expectedOrigin,button){
+ if(billingBusy||button.disabled||!currentUser)return;
+ billingBusy=true;button.disabled=true;billingStatus.textContent='Abriendo Stripe…';
+ try{
+  const result=await billingRequest(path,'POST');const url=new URL(result.url);
+  if(url.origin!==expectedOrigin)throw Error('invalid_stripe_url');
+  location.assign(url.href);
+ }catch(e){
+  billingStatus.textContent=e.message==='subscription_exists'?'Ya tienes una suscripción. Recarga para verificar su estado.':'No se pudo abrir Stripe. Recarga para intentarlo nuevamente.';
+  billingBusy=false;button.disabled=false;
+ }
+}
+billingButton.addEventListener('click',()=>void openStripe('/api/stripe/live-checkout','https://checkout.stripe.com',billingButton));
+portalButton.addEventListener('click',()=>void openStripe('/api/stripe/live-portal','https://billing.stripe.com',portalButton));
+async function changeRenewal(reactivate){
+ const button=reactivate?reactivateButton:cancelButton;
+ if(billingBusy||button.disabled||!currentUser)return;
+ const message=reactivate?'¿Reactivar el cobro automático mensual de $1.50 al finalizar el período actual?':'¿Cancelar la renovación automática? Conservarás Premium hasta que finalice el período pagado y luego pasarás al plan Free.';
+ if(!window.confirm(message))return;
+ billingBusy=true;
+ for(const b of [cancelButton,reactivateButton,portalButton,billingButton])b.disabled=true;
+ billingStatus.textContent='Actualizando la suscripción…';
+ try{
+  const state=await billingRequest(reactivate?'/api/stripe/live-reactivate':'/api/stripe/live-cancel','POST');
+  if(state.success!==true||state.cancelScheduled===reactivate)throw Error('not_confirmed');
+  localBillingNotice=reactivate?'Renovación automática reactivada.':'Cancelación confirmada. Conservarás el acceso durante el período que ya pagaste.';
+  await loadAccount();
+ }catch{
+  billingStatus.textContent='No se pudo confirmar el cambio. Recarga para verificar el estado antes de reintentar.';
+ }finally{billingBusy=false;}
+}
+cancelButton.addEventListener('click',()=>void changeRenewal(false));
+reactivateButton.addEventListener('click',()=>void changeRenewal(true));
+function hidePlan(){planRevision++;planCard.hidden=true;management.hidden=true;billingButton.disabled=true;options.hidden=false;overview.hidden=false;}
+async function showPlan(premium){
+ const revision=++planRevision;
+ options.hidden=true;overview.hidden=true;planCard.hidden=false;
+ paintPlan(premium);
+ const effectivePremium=await showLiveBilling(revision,premium);
+ if(revision!==planRevision||effectivePremium)return;
+ const indicator=document.getElementById('account-ad-indicator'),label=document.getElementById('account-ad-label'),detail=document.getElementById('account-ad-detail');
  try{
   const response=await fetch('https://nevix-catalog-api.onrender.com/api/private/ad-settings',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error('Unavailable');
