@@ -34,7 +34,7 @@ async function start(){
  sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')toAccount();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verify().catch(()=>{location.reload();});});
  // Advertising initialization must never prevent ordinary playback.
- try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=1');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
+ try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=2');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
  const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=ads25-1';
  await new Promise((resolve,reject)=>{player.onload=resolve;player.onerror=()=>reject(Error('No se pudo cargar el catálogo'));document.body.append(player);});
  if(window.nevixCatalogueStarted!==true)throw Error('No se pudo inicializar el catálogo');
