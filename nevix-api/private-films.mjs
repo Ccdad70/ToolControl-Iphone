@@ -8,6 +8,7 @@ const PREFIX='peliculas/';
 const INDEX='nevix-meta/peliculas.json';
 const NETFLIX_SETTINGS_KEY='nevix-meta/netflix-catalog-settings.json';
 const AD_SETTINGS_KEY='nevix-meta/advertising-settings-v1.json';
+const SUBSCRIBER_PREFIX='nevix-meta/subscriber-publication-v1/';
 const MAX_UPLOAD=5*1024*1024*1024-1024;
 const SUPPORTED=/\.(?:mp4|m4v|mkv|avi|mov|webm|wmv|mpeg|mpg|ts|m2ts)$/i;
 const OUTPUT_MP4=/\.mp4$/i;
@@ -294,7 +295,21 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    else console.log('NÉVIX automatic MP4 job restarted after server deploy');
   }
  }
- async function handle(req,res,url,{verifiedOwnerRead=false}={}){
+ // Individual publication records avoid overwriting the film index or concurrent title settings.
+ async function publishedSubscriberIds(){
+  const ids=new Set();let continuation;
+  do{
+   const page=await client.send(new ListObjectsV2Command({Bucket:bucket,Prefix:SUBSCRIBER_PREFIX,ContinuationToken:continuation}));
+   for(const object of page.Contents||[]){
+    const id=String(object.Key||'').slice(SUBSCRIBER_PREFIX.length);
+    if(/^priv-[a-f0-9]{24}$/.test(id))ids.add(id);
+   }
+   continuation=page.IsTruncated?page.NextContinuationToken:undefined;
+   if(page.IsTruncated&&!continuation)throw Error('publication_list_incomplete');
+  }while(continuation);
+  return ids;
+ }
+ async function handle(req,res,url,{verifiedOwnerRead=false,verifiedSubscriber=false}={}){
   try{
    if(url.pathname==='/api/private/ad-settings'){
     if(!configured)return reply(res,503,{error:'settings_unavailable'});
@@ -325,6 +340,21 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
     return reply(res,200,{configured,connected:uploadReady,uploadReady,provider:'Cloudflare R2',supports:['mp4','m4v','mkv','avi','mov','webm','wmv','mpeg','mpg','ts','m2ts'],output:'mp4',audio:'aac_stereo_and_5_1_if_surround',orphanCleanup:uploads?.cleanupStatus()||null});
    }
    if(!configured)return reply(res,503,{error:'storage_not_configured',message:'Configura R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID y R2_SECRET_ACCESS_KEY en Render.'});
+   if(url.pathname.startsWith('/api/subscriber/')){
+    if(!verifiedSubscriber||req.method!=='GET')return reply(res,403,{error:'subscriber_access_required'});
+    const published=await publishedSubscriberIds();
+    const rows=await catalogSnapshot();
+    const available=rows.filter(x=>published.has(x.id)&&x.status==='ready'&&OUTPUT_MP4.test(x.key));
+    if(url.pathname==='/api/subscriber/catalog')return reply(res,200,{movies:available.map(sanitizedCatalog),updatedAt:new Date().toISOString()});
+    const item=available.find(x=>x.id===string(url.searchParams.get('id')));
+    if(!item)return reply(res,404,{error:'not_available',message:'Esta película no está disponible en el catálogo de suscriptores.'});
+    if(url.pathname==='/api/subscriber/dubbing/status')return reply(res,200,await dubbing.status(item.id));
+    if(url.pathname==='/api/subscriber/stream'){
+     const proxy=signedVideoPath(item.id);
+     return reply(res,200,{url:'https://nevix-catalog-api.onrender.com'+proxy.path,expiresIn:proxy.expiresIn,fallbackPath:proxy.path,fallbackExpiresIn:proxy.expiresIn,preferProxy:true,standardMp4:true,type:'video/mp4'});
+    }
+    return reply(res,404,{error:'not_found'});
+   }
    if(url.pathname==='/api/private/dub-source'||url.pathname==='/api/private/dub-audio'){
     await dubbing.serve(req,res,url);return;
    }
@@ -389,6 +419,19 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
      fallbackPath:proxy.path,fallbackExpiresIn:proxy.expiresIn,preferProxy:true,standardMp4:true,type:'video/mp4'});
    }
    if(!auth(req,'admin')&&!(verifiedOwnerRead&&req.method==='GET'&&url.pathname==='/api/private/admin/catalog'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
+   if(url.pathname==='/api/private/admin/publish'&&req.method==='POST'){
+    const arg=await body(req),id=string(arg.id);
+    if(!/^priv-[a-f0-9]{24}$/.test(id)||typeof arg.published!=='boolean')return reply(res,400,{error:'invalid_publication'});
+    const rows=await catalogSnapshot(),item=rows.find(x=>x.id===id&&x.status!=='backup');
+    if(!item)return reply(res,404,{error:'not_available'});
+    const key=SUBSCRIBER_PREFIX+id;
+    if(arg.published){
+     if(arg.rightsConfirmed!==true)return reply(res,400,{error:'rights_confirmation_required',message:'Confirma los derechos de distribución para suscriptores.'});
+     if(item.status!=='ready'||!OUTPUT_MP4.test(item.key))return reply(res,409,{error:'not_ready',message:'La película debe estar lista antes de publicarse.'});
+     await client.send(new PutObjectCommand({Bucket:bucket,Key:key,ContentType:'application/json',Body:JSON.stringify({id,published:true,rightsConfirmed:true,updatedAt:new Date().toISOString()})}));
+    }else await client.send(new DeleteObjectCommand({Bucket:bucket,Key:key}));
+    return reply(res,200,{ok:true,id,published:arg.published});
+   }
    if(url.pathname==='/api/private/remux/start'&&req.method==='POST'){
     if(!uploadReady)return reply(res,503,{error:'r2_not_ready',message:'Cloudflare R2 no está listo para reparar el video.'});
     const arg=await body(req),rows=await sync(true);
@@ -443,7 +486,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
     return reply(res,200,{ok:true,deleted:true,bytes,wasBackup,remaining:updated.length});
    }
    if(url.pathname==='/api/private/admin/catalog'&&req.method==='GET'){
-    const rows=await catalogSnapshot(),items=rows.filter(x=>x.status!=='backup').map(x=>({id:x.id,title:x.title,year:x.year,status:x.status,size:x.size,image:x.image||'',remuxed:x.remuxed===true,verified:x.verified===true,validationError:x.validationError||'',job:remux?.findByFilm(x.id)||null}));
+    const rows=await catalogSnapshot(),published=await publishedSubscriberIds(),items=rows.filter(x=>x.status!=='backup').map(x=>({id:x.id,title:x.title,year:x.year,status:x.status,size:x.size,image:x.image||'',publishedToSubscribers:published.has(x.id),remuxed:x.remuxed===true,verified:x.verified===true,validationError:x.validationError||'',job:remux?.findByFilm(x.id)||null}));
     const pendingItems=items.filter(x=>x.status!=='ready');
     console.log('NÉVIX R2 admin catalog: movies='+items.length+' pending='+pendingItems.length);
     return reply(res,200,{items,pendingItems,ready:items.length-pendingItems.length,pending:pendingItems.length});
