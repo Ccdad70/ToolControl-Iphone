@@ -214,6 +214,41 @@ const server=http.createServer(async(req,res)=>{
   }
   await privateFilms.handle(req,res,url,{verifiedOwnerRead});return;
  }
+ // Stripe Checkout Studio: test-only, disabled until explicitly configured.
+ if(url.pathname==='/api/create-checkout-session'&&req.method==='POST'){
+  const access=await authorizeCatalogue(req.headers.authorization,nevixAuthConfig);
+  if(access!==200){send(res,access,{error:'subscriber_access_required'});return;}
+  const secret=String(process.env.STRIPE_SECRET_KEY||'').trim();
+  const price=String(process.env.STRIPE_PRICE_ID||'price_...').trim();
+  const success=String(process.env.STRIPE_SUCCESS_URL||'https://example.com/success?session_id={CHECKOUT_SESSION_ID}');
+  const cancel=String(process.env.STRIPE_CANCEL_URL||'https://example.com/cancel');
+  const validReturn=value=>{try{return new URL(value).origin===ORIGIN;}catch{return false;}};
+  if(process.env.STRIPE_TEST_CHECKOUT_ENABLED!=='true'||!/^sk_test_[A-Za-z0-9]+$/.test(secret)||!/^price_[A-Za-z0-9]+$/.test(price)||!validReturn(success)||!validReturn(cancel)||!success.includes('{CHECKOUT_SESSION_ID}')){
+   send(res,503,{error:'stripe_test_not_configured'});return;
+  }
+  try{
+   const {default:Stripe}=await import('stripe');
+   const stripe=new Stripe(secret);
+   const session=await stripe.checkout.sessions.create({
+    ui_mode:'hosted_page',
+    mode:'subscription',
+    billing_address_collection:'auto',
+    phone_number_collection:{enabled:false},
+    automatic_tax:{enabled:false},
+    allow_promotion_codes:false,
+    payment_method_collection:'always',
+    submit_type:'auto',
+    integration_identifier:'hosted_web_0001',
+    origin_context:'web',
+    success_url:success,
+    cancel_url:cancel,
+    line_items:[{price,quantity:1}]
+   });
+   if(!session.url||session.livemode!==false){send(res,502,{error:'stripe_test_session_invalid'});return;}
+   send(res,200,{url:session.url});
+  }catch(e){console.error('NÉVIX Stripe test checkout failed: '+String(e?.type||e?.name||'Error'));send(res,502,{error:'stripe_checkout_unavailable'});}
+  return;
+ }
  if(req.method!=='GET'){send(res,405,{error:'method_not_allowed'});return;}
  try{
   if(url.pathname==='/api/movies'||url.pathname==='/api/series'||/^\/api\/movie\/[0-9]{1,12}$/.test(url.pathname)){
