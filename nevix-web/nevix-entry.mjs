@@ -20,6 +20,13 @@ async function start(){
   return true;
  }
  if(!await verify())return;
+ let isAdmin=false;
+ const getToken=async()=>{const {data,error}=await sb.auth.getSession();if(error||!data.session)throw Error('Sesión no disponible');return data.session.access_token;};
+ try{const r=await fetch('https://nevix-catalog-api.onrender.com/api/account/role',{headers:{Authorization:'Bearer '+await getToken()},cache:'no-store',signal:AbortSignal.timeout(10000)});if(r.ok){const role=await r.json();isAdmin=role.administrator===true;}}catch(_){}
+ Object.defineProperty(window,'nevixIsAdministrator',{value:isAdmin,writable:false,configurable:false});
+ window.nevixAdminToken=async()=>{if(!isAdmin)throw Error('Acceso exclusivo de administración');return await getToken();};
+ document.documentElement.dataset.nevixAdministrator=String(isAdmin);
+ for(const el of document.querySelectorAll('[data-admin-only]'))el.hidden=!isAdmin;
  // Only the NEVIX catalogue API receives the subscriber access token.
  window.nevixCatalogFetch=async(url,options={})=>{
   const target=new URL(url,location.href);
@@ -34,8 +41,8 @@ async function start(){
  sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')toAccount();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verify().catch(()=>{location.reload();});});
  // Advertising initialization must never prevent ordinary playback.
- try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=2');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
- const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=ads25-1';
+ try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=3');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
+ const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=admin1';
  await new Promise((resolve,reject)=>{player.onload=resolve;player.onerror=()=>reject(Error('No se pudo cargar el catálogo'));document.body.append(player);});
  if(window.nevixCatalogueStarted!==true)throw Error('No se pudo inicializar el catálogo');
  document.documentElement.dataset.nevixReady='true';
