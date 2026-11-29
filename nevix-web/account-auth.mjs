@@ -21,7 +21,7 @@ function display(next){
 }
 async function loadAccount(){
  const {data,error}=await sb.auth.getUser();
- if(error||!data.user){currentUser=null;display('login');return;}
+ if(error||!data.user){currentUser=null;display('login');say('Inicia sesión. El registro público sigue deshabilitado durante las pruebas.');return;}
  currentUser=data.user;
  if(recovery){display('recovery');return;}
  if(!currentUser.email_confirmed_at){say('Confirma tu correo antes de completar tu cuenta.');return;}
@@ -72,4 +72,5 @@ form.addEventListener('submit',async e=>{
 });
 document.querySelector('#account-signout').addEventListener('click',async()=>{await sb.auth.signOut();recovery=false;currentUser=null;form.hidden=false;form.reset();display('login');say('Sesión cerrada.');});
 display('login');
+document.querySelector('#account-fields').disabled=false;
 await loadAccount();
