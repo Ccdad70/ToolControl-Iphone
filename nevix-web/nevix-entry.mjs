@@ -38,7 +38,7 @@ async function start(){
  // Only the NEVIX catalogue API receives the subscriber access token.
  window.nevixCatalogFetch=async(url,options={})=>{
   const target=new URL(url,location.href);
-  if(target.origin!=='https://nevix-catalog-api.onrender.com'||!/^\/api\/(?:movies|series|movie\/[0-9]+)$/.test(target.pathname))throw Error('Ruta no autorizada');
+  if(target.origin!=='https://nevix-catalog-api.onrender.com'||!/^\/api\/(?:movies|series|movie\/[0-9]+|subscriber\/(?:catalog|stream|dubbing\/status))$/.test(target.pathname))throw Error('Ruta no autorizada');
   const {data,error}=await sb.auth.getSession();
   if(error||!data.session){toAccount();throw Error('Sesión no disponible');}
   const headers=new Headers(options.headers);headers.set('Authorization','Bearer '+data.session.access_token);
@@ -50,7 +50,7 @@ async function start(){
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verify().catch(()=>{location.reload();});});
  // Advertising initialization must never prevent ordinary playback.
  try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=3');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
- const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=owner-r2-1';
+ const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=subscriber-library1';
  await new Promise((resolve,reject)=>{player.onload=resolve;player.onerror=()=>reject(Error('No se pudo cargar el catálogo'));document.body.append(player);});
  if(window.nevixCatalogueStarted!==true)throw Error('No se pudo inicializar el catálogo');
  document.documentElement.dataset.nevixReady='true';
