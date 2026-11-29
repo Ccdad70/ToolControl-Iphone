@@ -416,7 +416,7 @@ footer{color:#a88d94;border-color:#48121f}
 #private-library-list .r2-library-actions .btn{width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.35;min-height:44px;padding:9px 12px}
 @media(max-width:740px){#private-library-list .r2-library-actions{grid-template-columns:minmax(0,1fr)}}
 </style>
-<style>html:not([data-nevix-ready]) #app-shell,html:not([data-nevix-ready]) #mobile-bottom-nav,html:not([data-nevix-ready]) #modal-root,html:not([data-nevix-ready]) #player-root,html:not([data-nevix-ready]) #toast{display:none!important}#nevix-entry{min-height:100dvh;display:grid;place-content:center;padding:24px;text-align:center;color:#fff}#nevix-entry[hidden]{display:none!important}#nevix-entry a{color:#ff9aab;display:block;margin:12px}</style>
+<style>html:not([data-nevix-ready]) #app-shell,html:not([data-nevix-ready]) #mobile-bottom-nav,html:not([data-nevix-ready]) #modal-root,html:not([data-nevix-ready]) #player-root,html:not([data-nevix-ready]) #toast{display:none!important}#nevix-entry{min-height:100dvh;display:grid;place-content:center;padding:24px;text-align:center;color:#fff}#nevix-entry[hidden]{display:none!important}[data-admin-only][hidden]{display:none!important}#nevix-entry a{color:#ff9aab;display:block;margin:12px}</style>
 </head>
 <body>
 <section id="nevix-entry" role="status"><h1>NÉVIX TV</h1><p id="nevix-entry-message">Comprobando tu sesión…</p><a href="./account-preview.html">Iniciar sesión o crear cuenta</a><a id="nevix-entry-retry" href="./" hidden>Reintentar</a><noscript>Activa JavaScript para acceder a tu cuenta.</noscript></section>
@@ -443,7 +443,7 @@ footer{color:#a88d94;border-color:#48121f}
  <button class="cinema-tab" data-action="nav" data-view="series">▦ Series</button>
  <button class="cinema-tab" data-action="nav" data-view="favorites">♡ Favoritos</button>
  </nav>
- <div class="cinema-actions"><a class="cinema-icon" href="./account-preview.html?manage=1" aria-label="Mi cuenta" title="Mi cuenta">👤</a><button class="cinema-icon" data-action="private-login" aria-label="Acceso familiar" title="Acceso familiar">🔒</button><button class="cinema-icon" data-action="go-search" aria-label="Buscar" title="Buscar">⌕</button><button class="cinema-icon" data-action="nav" data-view="admin" aria-label="Panel privado" title="Panel privado">♙</button></div>
+ <div class="cinema-actions"><a class="cinema-icon" href="./account-preview.html?manage=1" aria-label="Mi cuenta" title="Mi cuenta">👤</a><button class="cinema-icon" data-admin-only hidden data-action="private-login" aria-label="Acceso familiar" title="Acceso familiar">🔒</button><button class="cinema-icon" data-action="go-search" aria-label="Buscar" title="Buscar">⌕</button><button class="cinema-icon" data-admin-only hidden data-action="nav" data-view="admin" aria-label="Panel privado" title="Panel privado">♙</button></div>
  </header>
    <main id="main" tabindex="-1"><div class="loading">Cargando NÉVIX TV…</div></main>
    <footer>© NÉVIX TV · Tu espacio personal de entretenimiento</footer>
@@ -454,6 +454,6 @@ footer{color:#a88d94;border-color:#48121f}
 <div id="player-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>Para usar NÉVIX TV debes activar JavaScript.</noscript>
-<script type="module" src="./nevix-entry.mjs?v=ads25-2"></script>
+<script type="module" src="./nevix-entry.mjs?v=admin1"></script>
 </body>
 </html>
