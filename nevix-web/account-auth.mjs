@@ -12,7 +12,34 @@ const redirectTo=config.accountPage;
 let recovery=recoveryLink;
 let currentUser=null;
 let busy=false;
+const planCard=document.getElementById('account-plan');
+const options=document.getElementById('account-options');
+const overview=document.getElementById('account-plan-overview');
+let planRevision=0;
+function hidePlan(){planRevision++;planCard.hidden=true;options.hidden=false;overview.hidden=false;}
+async function showPlan(premium){
+ const revision=++planRevision;
+ options.hidden=true;overview.hidden=true;planCard.hidden=false;
+ document.getElementById('account-plan-label').textContent=premium?'Plan: Premium':'Plan: Free';
+ document.getElementById('account-plan-description').textContent=premium?'Disfruta de NÉVIX TV sin su publicidad.':'Tu plan gratuito incluye publicidad cada 25 minutos de reproducción efectiva cuando el servicio esté habilitado.';
+ document.getElementById('account-premium-offer').hidden=Boolean(premium);
+ const indicator=document.getElementById('account-ad-indicator'),label=document.getElementById('account-ad-label'),detail=document.getElementById('account-ad-detail');
+ indicator.dataset.on=String(!premium);label.textContent=premium?'Publicidad desactivada':'Publicidad incluida';
+ detail.textContent=premium?'Tu membresía excluye los anuncios de NÉVIX.':'La publicidad comercial está pendiente de conexión.';
+ if(premium)return;
+ try{
+  const response=await fetch('https://nevix-catalog-api.onrender.com/api/private/ad-settings',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Unavailable');
+  const policy=await response.json();
+  if(revision!==planRevision)return;
+  if(typeof policy.enabled!=='boolean')throw Error('Invalid policy');
+  indicator.dataset.on=String(policy.enabled);
+  label.textContent=policy.enabled?'Publicidad activada':'Publicidad desactivada';
+  detail.textContent=policy.enabled?(policy.commercialAdsActive?'Anuncios cada 25 minutos en contenido autorizado.':'Preferencia activa. Anuncios comerciales aún no disponibles.'):'Publicidad desactivada globalmente por administración.';
+ }catch{if(revision===planRevision){indicator.dataset.on='true';label.textContent='Publicidad incluida';detail.textContent='No se pudo verificar el estado global de publicidad.';}}
+}
 function display(next){
+ hidePlan();
  mode.value=next;
  form.hidden=false;
  const password=form.elements.password;
@@ -39,7 +66,8 @@ async function loadAccount(){
  if(plan.error){say('No se pudo consultar el plan. Recarga para reintentar.');document.querySelector('#account-signout').hidden=false;return;}
  const premium=plan.data?.premium_until&&Date.parse(plan.data.premium_until)>Date.now();
  form.hidden=true;document.querySelector('#account-signout').hidden=false;
- say('Bienvenido, '+profile.data.first_name+'. Plan: '+(premium?'Premium':'Free')+'.');
+ say('Bienvenido, '+profile.data.first_name+'.');
+ void showPlan(Boolean(premium));
  if(new URLSearchParams(location.search).get('manage')!=='1')location.replace('./');
 }
 sb.auth.onAuthStateChange((event)=>{
