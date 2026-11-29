@@ -4,11 +4,11 @@
   "siteUrl": "https://nevix-tv-personal.onrender.com",
   "accountPage": "https://nevix-tv-personal.onrender.com/account-preview.html",
   "authProvider": "Supabase Auth",
-  "publicRegistrationEnabled": false,
+  "publicRegistrationEnabled": true,
   "emailConfirmationRequired": true,
   "profileTable": "nevix_profiles",
   "entitlementTable": "nevix_entitlements",
-  "status": "staging_only_pending_end_to_end_auth_test",
+  "status": "registration_release_pending_live_email_verification",
   "publishableKey": "sb_publishable_tjnVeEBV7a1faHXBPXlfgQ_8oSc6WXI",
   "sdkVersion": "2.119.2"
 }
