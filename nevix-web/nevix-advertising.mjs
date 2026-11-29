@@ -71,12 +71,12 @@ export function createNevixAdvertising(sb){
   }
  }
  async function save(enabled){
-  if(busy)return;
+  if(busy||window.nevixIsAdministrator!==true)return;
   const key=document.getElementById('private-admin-key')?.value?.trim();
   if(!key){note='Introduce el código de administración del servidor para activar o desactivar la publicidad.';renderAdmin();document.getElementById('private-admin-key')?.focus();return;}
   busy=true;revision++;note='Guardando preferencia…';renderAdmin();
   try{
-   const response=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-Nevix-Admin-Key':key},body:JSON.stringify({enabled:Boolean(enabled)}),cache:'no-store',signal:AbortSignal.timeout(15000)});
+   const response=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-Nevix-Admin-Key':key,Authorization:'Bearer '+await window.nevixAdminToken()},body:JSON.stringify({enabled:Boolean(enabled)}),cache:'no-store',signal:AbortSignal.timeout(15000)});
    const result=await response.json();
    if(!response.ok||result.ok!==true||result.enabled!==Boolean(enabled))throw Error(result.message||'No se confirmó el cambio.');
    note='';accept(result);
