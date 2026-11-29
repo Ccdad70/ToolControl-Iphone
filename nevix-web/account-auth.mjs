@@ -59,6 +59,21 @@ async function loadAccount(){
  currentUser=data.user;
  if(recovery){display('recovery');say('Elige una nueva contraseña.');return;}
  if(!currentUser.email_confirmed_at){await sb.auth.signOut({scope:'local'});currentUser=null;display('login');say('Confirma tu correo antes de completar tu cuenta.');return;}
+ // The verified administrator is a separate operational account, not a duplicate subscriber.
+ if(String(currentUser.email||'').toLowerCase()==='tvnevix@gmail.com'){
+  const {data:sessionData,error:sessionError}=await sb.auth.getSession();
+  if(sessionError||!sessionData.session)throw Error('session unavailable');
+  const roleResponse=await fetch('https://nevix-catalog-api.onrender.com/api/account/role',{headers:{Authorization:'Bearer '+sessionData.session.access_token},cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!roleResponse.ok)throw Error('role verification unavailable');
+  const role=await roleResponse.json();
+  if(role.administrator===true){
+   hidePlan();options.hidden=true;overview.hidden=true;form.hidden=true;
+   document.querySelector('#account-signout').hidden=false;
+   say('Cuenta de administrador verificada. Acceso habilitado.');
+   if(new URLSearchParams(location.search).get('manage')!=='1')location.replace('./');
+   return;
+  }
+ }
  const profile=await sb.from('nevix_profiles').select('first_name,last_name').eq('user_id',currentUser.id).maybeSingle();
  if(profile.error){say('No se pudo consultar tu perfil. Recarga para reintentar.');document.querySelector('#account-signout').hidden=false;return;}
  if(!profile.data){display('profile');say('Completa tus datos para terminar el registro.');return;}
@@ -103,6 +118,7 @@ form.addEventListener('submit',async e=>{
    if(!/^[VE]\d{5,9}$/.test(identity)||!/^\+584\d{9}$/.test(phone)){say('Verifica la cédula y el teléfono (+58).');return;}
    if(values.consent!=='on')throw Error('consent required');
    const {error}=await sb.from('nevix_profiles').insert({user_id:currentUser.id,first_name:values.firstName.trim(),last_name:values.lastName.trim(),identity_number:identity,phone,privacy_version:'v1'});
+   if(error?.code==='23505'){say('Ya existe un registro con esa cédula. Accede a tu cuenta original o contacta con administración.');return;}
    if(error)throw error;form.reset();await loadAccount();
   }
  }catch{say('No se pudo completar la solicitud. Verifica los datos o vuelve a intentarlo.');}finally{submit.disabled=false;busy=false;}
