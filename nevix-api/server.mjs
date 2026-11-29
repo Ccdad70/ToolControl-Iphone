@@ -1,4 +1,8 @@
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { authorizeCatalogue } from './catalog-auth.mjs';
+let nevixAuthConfig=null;
+try{nevixAuthConfig=JSON.parse(readFileSync(new URL('../nevix-web/auth-config.json',import.meta.url),'utf8'));}catch{console.error('NÉVIX account configuration unavailable');}
 import { createPrivateFilmService } from './private-films.mjs';
 import { mediaToolsReady } from './private-remux-r2.mjs';
 const PORT=Number(process.env.PORT||10000);
@@ -169,7 +173,7 @@ const server=http.createServer(async(req,res)=>{
   if(String(req.url||'').startsWith('/api/private/upload/part'))
    console.log('NÉVIX MP4 upload preflight: origin_ok='+(req.headers.origin===ORIGIN));
   if(req.headers.origin&&req.headers.origin!==ORIGIN){send(res,403,{error:'origin_not_allowed'});return;}
-  res.writeHead(204,{'access-control-allow-origin':ORIGIN,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'Content-Type, X-Nevix-Access-Code, X-Nevix-Admin-Key','access-control-max-age':'600'});res.end();return;
+  res.writeHead(204,{'access-control-allow-origin':ORIGIN,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'Content-Type, Authorization, X-Nevix-Access-Code, X-Nevix-Admin-Key','access-control-max-age':'600'});res.end();return;
  }
  const url=new URL(req.url||'/','http://localhost');
  if(req.method==='POST'&&(url.pathname==='/api/private/upload/start'||url.pathname==='/api/private/upload/part'&&url.searchParams.get('part')==='1'))
@@ -184,6 +188,8 @@ const server=http.createServer(async(req,res)=>{
  if(req.method!=='GET'){send(res,405,{error:'method_not_allowed'});return;}
  try{
   if(url.pathname==='/api/movies'||url.pathname==='/api/series'||/^\/api\/movie\/[0-9]{1,12}$/.test(url.pathname)){
+   const access=await authorizeCatalogue(req.headers.authorization,nevixAuthConfig);
+   if(access!==200){send(res,access,{error:access===401?'authentication_required':access===403?'profile_required':'authentication_unavailable',message:access===503?'No se pudo verificar tu sesión.':'Inicia sesión con tu cuenta NÉVIX y completa el perfil.'});return;}
    if(!(await privateFilms.netflixEnabled())){
     send(res,403,{error:'netflix_catalog_disabled',message:'El catálogo de Netflix está desactivado por administración.'});
     return;
