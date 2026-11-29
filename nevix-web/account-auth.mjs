@@ -1,16 +1,14 @@
 // NÉVIX TV — official managed authentication.
+import { connectNevix } from './nevix-session.mjs';
 async function init(){
 const form=document.querySelector('#account-form');
 const status=document.querySelector('#account-status');
 const mode=document.querySelector('#account-mode');
 const buttons=document.querySelectorAll('[data-mode]');
 const say=x=>{status.textContent=x;};
-const config=await fetch('./auth-config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Configuración no disponible');return r.json();});
-if(config.supabaseUrl!=='https://phifevfjzjbnmhjtdeeq.supabase.co'||!config.publishableKey.startsWith('sb_publishable_'))throw Error('Invalid project');
-const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm');
-const sb=createClient(config.supabaseUrl,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+const {sb,config}=await connectNevix();
 const redirectTo=config.accountPage;
-let recovery=false;
+let recovery=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
 let currentUser=null;
 let busy=false;
 function display(next){
@@ -32,15 +30,16 @@ async function loadAccount(){
  if(error||!data.user){currentUser=null;display('login');say(config.publicRegistrationEnabled?'Inicia sesión o crea una cuenta.':'Registro no habilitado.');return;}
  currentUser=data.user;
  if(recovery){display('recovery');say('Elige una nueva contraseña.');return;}
- if(!currentUser.email_confirmed_at){say('Confirma tu correo antes de completar tu cuenta.');return;}
+ if(!currentUser.email_confirmed_at){await sb.auth.signOut({scope:'local'});currentUser=null;display('login');say('Confirma tu correo antes de completar tu cuenta.');return;}
  const profile=await sb.from('nevix_profiles').select('first_name,last_name').eq('user_id',currentUser.id).maybeSingle();
- if(profile.error){say('No se pudo consultar tu perfil.');return;}
+ if(profile.error){say('No se pudo consultar tu perfil. Recarga para reintentar.');document.querySelector('#account-signout').hidden=false;return;}
  if(!profile.data){display('profile');say('Completa tus datos para terminar el registro.');return;}
  const plan=await sb.from('nevix_entitlements').select('premium_until').eq('user_id',currentUser.id).maybeSingle();
- if(plan.error){say('No se pudo consultar el plan.');return;}
+ if(plan.error){say('No se pudo consultar el plan. Recarga para reintentar.');document.querySelector('#account-signout').hidden=false;return;}
  const premium=plan.data?.premium_until&&Date.parse(plan.data.premium_until)>Date.now();
  form.hidden=true;document.querySelector('#account-signout').hidden=false;
  say('Bienvenido, '+profile.data.first_name+'. Plan: '+(premium?'Premium':'Free')+'.');
+ if(new URLSearchParams(location.search).get('manage')!=='1')location.replace('./');
 }
 sb.auth.onAuthStateChange((event)=>{
  if(event==='PASSWORD_RECOVERY'){recovery=true;display('recovery');}
@@ -65,7 +64,7 @@ form.addEventListener('submit',async e=>{
   }
   if(action==='recovery'){
    if(!recovery)throw Error('invalid recovery session');
-   const {error}=await sb.auth.updateUser({password:values.password});if(error)throw error;form.reset();recovery=false;await sb.auth.signOut();currentUser=null;display('login');say('Contraseña actualizada. Inicia sesión nuevamente.');return;
+   const {error}=await sb.auth.updateUser({password:values.password});if(error)throw error;form.reset();recovery=false;await sb.auth.signOut({scope:'local'});currentUser=null;display('login');say('Contraseña actualizada. Inicia sesión nuevamente.');return;
   }
   if(action==='profile'){
    if(!currentUser?.email_confirmed_at)throw Error('unverified email');
@@ -79,7 +78,7 @@ form.addEventListener('submit',async e=>{
   }
  }catch{say('No se pudo completar la solicitud. Verifica los datos o vuelve a intentarlo.');}finally{submit.disabled=false;busy=false;}
 });
-document.querySelector('#account-signout').addEventListener('click',async()=>{await sb.auth.signOut();recovery=false;currentUser=null;form.hidden=false;form.reset();display('login');say('Sesión cerrada.');});
+document.querySelector('#account-signout').addEventListener('click',async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error){say('No se pudo cerrar la sesión. Intenta nuevamente.');return;}recovery=false;currentUser=null;form.hidden=false;form.reset();display('login');say('Sesión cerrada.');});
 display('login');
 await sb.auth.getSession();
 await loadAccount();
