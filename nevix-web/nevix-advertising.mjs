@@ -8,27 +8,47 @@ export function createNevixAdvertising(sb){
   const input=document.getElementById('nevix-ad-switch'),status=document.getElementById('nevix-ad-state');
   if(!input||!status)return;
   input.checked=policy?.enabled===true;
-  input.disabled=busy||policy===null;
+  input.disabled=busy;
   status.textContent=note||(policy===null?'Configuración no disponible.':!policy.enabled?'Publicidad desactivada para todos los usuarios.':'Preferencia activada. Sin anuncios comerciales: falta configurar el proveedor y autorizar el contenido.');
  }
  function accept(data){
   if(typeof data?.enabled!=='boolean'||data.intervalSeconds!==1500||!Array.isArray(data.approvedIds))throw Error('invalid_policy');
   policy=data;
   if(!policy.enabled)clock.suspend();
+  if(note.startsWith('No se pudo consultar la publicidad.'))note='';
   renderAdmin();
  }
  async function refresh(){
   if(refreshing||busy)return refreshing;
   const version=revision;
-  refreshing=(async()=>{
-   const [response,user]=await Promise.all([fetch(API,{cache:'no-store',signal:AbortSignal.timeout(12000)}),sb.auth.getUser()]);
-   if(!response.ok||user.error||!user.data.user?.id)throw Error('policy_unavailable');
-   const plan=await sb.from('nevix_entitlements').select('premium_until').eq('user_id',user.data.user.id).maybeSingle();
-   if(plan.error)throw plan.error;
-   if(version!==revision)return;
-   premium=Boolean(plan.data?.premium_until&&Date.parse(plan.data.premium_until)>Date.now());
-   accept(await response.json());
-  })().catch(()=>{if(version!==revision)return;policy=null;premium=null;clock.suspend();renderAdmin();}).finally(()=>{refreshing=null;});
+  const loadPolicy=async()=>{
+   try{
+    const response=await fetch(API,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const data=await response.json();
+    if(version!==revision)return;
+    accept(data);
+   }catch(e){
+    if(version!==revision)return;
+    policy=null;clock.suspend();
+    note='No se pudo consultar la publicidad. Puedes guardar la preferencia con tu código de administración o recargar.';
+    renderAdmin();
+   }
+  };
+  const loadPlan=async()=>{
+   try{
+    const user=await sb.auth.getUser();
+    if(user.error||!user.data.user?.id)throw Error('session unavailable');
+    const plan=await sb.from('nevix_entitlements').select('premium_until').eq('user_id',user.data.user.id).maybeSingle();
+    if(plan.error)throw plan.error;
+    if(version!==revision)return;
+    premium=Boolean(plan.data?.premium_until&&Date.parse(plan.data.premium_until)>Date.now());
+   }catch{
+    if(version!==revision)return;
+    premium=null;clock.suspend();
+   }
+  };
+  refreshing=Promise.allSettled([loadPolicy(),loadPlan()]).finally(()=>{refreshing=null;});
   return refreshing;
  }
  function detach(){cleanup();cleanup=()=>{};video=null;source='';lastPosition=null;clock.suspend();}
@@ -53,7 +73,7 @@ export function createNevixAdvertising(sb){
  async function save(enabled){
   if(busy)return;
   const key=document.getElementById('private-admin-key')?.value?.trim();
-  if(!key){note='Introduce el código de administración para guardar el cambio.';renderAdmin();return;}
+  if(!key){note='Introduce el código de administración del servidor para activar o desactivar la publicidad.';renderAdmin();document.getElementById('private-admin-key')?.focus();return;}
   busy=true;revision++;note='Guardando preferencia…';renderAdmin();
   try{
    const response=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-Nevix-Admin-Key':key},body:JSON.stringify({enabled:Boolean(enabled)}),cache:'no-store',signal:AbortSignal.timeout(15000)});
@@ -61,7 +81,7 @@ export function createNevixAdvertising(sb){
    if(!response.ok||result.ok!==true||result.enabled!==Boolean(enabled))throw Error(result.message||'No se confirmó el cambio.');
    note='';accept(result);
   }catch(e){note=String(e?.message||'No se guardó el cambio.');}
-  finally{busy=false;renderAdmin();void refresh();}
+  finally{busy=false;renderAdmin();if(refreshing)void refreshing.then(()=>refresh());else void refresh();}
  }
  document.addEventListener('change',e=>{if(e.target?.id==='nevix-ad-switch')void save(e.target.checked);});
  document.addEventListener('visibilitychange',()=>{clock.suspend();if(!document.hidden)void refresh();});
