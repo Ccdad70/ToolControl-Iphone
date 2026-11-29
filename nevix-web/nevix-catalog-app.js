@@ -3579,3 +3579,5 @@ setInterval(()=>{if(document.visibilityState!=='visible'||state.playing||visible
 if(privateFamilyCode)void loadPrivateMovies();
 setInterval(()=>{if(privateFamilyCode&&document.visibilityState==='visible')void loadPrivateMovies();},180000);
 
+
+window.nevixCatalogueStarted=true;
