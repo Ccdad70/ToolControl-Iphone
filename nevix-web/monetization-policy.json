@@ -1,0 +1,26 @@
+{
+  "currency": "USD",
+  "plans": {
+    "free": {
+      "monthlyPriceCents": 0,
+      "advertising": {
+        "intervalPlaybackSeconds": 1500,
+        "durationSeconds": [
+          15,
+          30
+        ],
+        "noFill": "resume"
+      },
+      "maxQuality": "720p",
+      "simultaneousDevices": 1
+    },
+    "premium": {
+      "monthlyPriceCents": 100,
+      "advertising": false,
+      "maxQuality": "1080p",
+      "simultaneousDevices": 2
+    }
+  },
+  "enabled": false,
+  "requiresCommercialDistributionRights": true
+}
