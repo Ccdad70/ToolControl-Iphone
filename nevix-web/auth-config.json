@@ -8,5 +8,7 @@
   "emailConfirmationRequired": true,
   "profileTable": "nevix_profiles",
   "entitlementTable": "nevix_entitlements",
-  "status": "requires_auth_dashboard_configuration_and_integration_tests"
+  "status": "staging_only_pending_end_to_end_auth_test",
+  "publishableKey": "sb_publishable_tjnVeEBV7a1faHXBPXlfgQ_8oSc6WXI",
+  "sdkVersion": "2.119.2"
 }
