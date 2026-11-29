@@ -1609,8 +1609,8 @@ function renderFavorites(){let fav=allItems().filter(it=>state.favorites.include
  return pageTitle('Mi lista','Accede rápidamente a tus favoritos y continúa la reproducción.')+(fav.length?rail('Favoritos',fav,'favorites'):empty('Aún no tienes favoritos',false))+(continued.length?rail('Continuar viendo',continued,'favorites'):'');}
 function renderSearch(){const query=state.search;let result=chooseItems(allItems(),{q:query});return pageTitle('Buscar','Encuentra canales, películas, series y episodios.')+`<label class="searchbox"><span class="sr-only">Buscar contenido</span><input id="global-search" placeholder="Buscar por nombre o categoría…" autocomplete="off" value="${esc(query)}" /></label><div class="section-head"><h2>${query?`${result.length} resultado(s)`:'Todo el contenido'}</h2></div>`+(result.length?`<div class="tile-grid">${seriesOnce(result.filter(it=>it.kind==='series')).concat(result.filter(it=>it.kind!=='series')).map(it=>card(it,true)).join('')}</div>`:empty('No encontramos coincidencias',false));}
 function renderAdminLocked(){return pageTitle('Panel privado','Gestiona tus fuentes de contenido.')+`<div class="panel-card" style="max-width:500px"><h2>🔒 Acceso protegido</h2><p>Escribe el PIN que configuraste en este dispositivo para abrir el panel.</p><form id="unlock-form"><label class="field">PIN<input name="pin" type="password" inputmode="numeric" minlength="4" maxlength="12" required autocomplete="off" /></label><div class="actions"><button class="btn btn-primary" type="submit">Desbloquear</button></div></form><p class="hint">El PIN protege la interfaz de forma local; no equivale a una cuenta con autenticación de servidor.</p></div>`;}
-function renderAdmin(){if(!nevixAdmin)return '';if(state.pinHash&&!state.unlocked)return renderAdminLocked();let items=[...state.items,...state.sessionItems].filter(it=>!isRetiredStarterTitle(it));let live=allItems().filter(it=>it.kind==='live').length;let movies=allItems().filter(it=>it.kind==='movie').length;let series=seriesOnce(allItems().filter(it=>it.kind==='series')).length;
- return pageTitle('Panel privado','Agrega y organiza contenido que tengas derecho a reproducir.')+`<div class="stat-row"><div class="stat"><b>${live}</b><small>Canales</small></div><div class="stat"><b>${movies}</b><small>Películas</small></div><div class="stat"><b>${series}</b><small>Series</small></div></div><div class="message">🔐 Los datos se almacenan únicamente en este navegador y dispositivo. No existe sincronización ni servidor. Utiliza fuentes propias o con autorización; enlaces de servicios comerciales con DRM no se reproducirán directamente.</div>
+function renderAdmin(){if(!nevixAdmin)return '';if(state.pinHash&&!state.unlocked)return renderAdminLocked();let items=[...state.items,...state.sessionItems].filter(it=>!isRetiredStarterTitle(it));let live=allItems().filter(it=>it.kind==='live').length;let movies=ownerInventory===null?'—':ownerInventory.length;let series=seriesOnce(allItems().filter(it=>it.kind==='series')).length;
+ return pageTitle('Panel privado','Agrega y organiza contenido que tengas derecho a reproducir.')+`<div class="stat-row"><div class="stat"><b>${live}</b><small>Canales</small></div><div class="stat"><b id="owner-r2-movie-count">${movies}</b><small>Películas subidas a R2</small></div><div class="stat"><b>${series}</b><small>Series</small></div></div><div class="message">☁ Las películas subidas se guardan en Cloudflare R2. Los enlaces agregados manualmente y los favoritos se guardan en este dispositivo. Utiliza contenido propio o autorizado.</div><section class="panel-card" style="margin:18px 0"><div class="section-head"><h2>Películas subidas</h2><button type="button" class="btn btn-sm" data-action="private-refresh-owner-library">↻ Actualizar</button></div><div id="owner-r2-inventory" aria-live="polite">${ownerInventoryMarkup()}</div></section>
  <div class="admin-columns"><div><div class="panel-card"><h2>+ Agregar contenido</h2><p>Para videos MP4 o enlaces HLS (.m3u8). En una web HTTPS, usa enlaces HTTPS compatibles con CORS cuando sea necesario.</p><form id="add-form"><div class="form-grid"><label class="field">Tipo<select name="kind"><option value="live">TV en vivo</option><option value="movie">Película / video</option><option value="series">Episodio de serie</option></select></label><label class="field">Nombre<input name="title" placeholder="Ej.: Mi canal de noticias" maxlength="100" required/></label><label class="field full">Enlace del video o canal<input name="url" type="url" placeholder="https://servidor/autorizado.m3u8" required/></label><label class="field">Categoría<input name="category" maxlength="50" placeholder="Ej.: Noticias" /></label><label class="field">Año (opcional)<input name="year" type="number" min="1900" max="2099" placeholder="2026"/></label><label class="field">Serie (solo episodios)<input name="seriesName" maxlength="100" placeholder="Nombre de la serie"/></label><label class="field">Temporada / episodio<input name="episodeCode" placeholder="Ej.: 1 / 3" /></label><label class="field full">Portada HTTPS (opcional)<input name="image" type="url" placeholder="https://servidor/portada.jpg" /></label><label class="field full">Descripción<textarea name="description" placeholder="Descripción opcional" maxlength="500"></textarea></label></div><div class="actions"><button class="btn btn-primary" type="submit">+ Guardar contenido</button></div></form></div>
  <div class="panel-card"><h2>Importar canales M3U</h2><p>Pega el contenido de una lista M3U que puedas usar legalmente, o selecciona el archivo desde tu Samsung (máximo 500 entradas, 2 MB).</p><label class="field">Contenido M3U<textarea id="m3u-text" rows="6" placeholder="#EXTM3U\n#EXTINF:-1 group-title=\"Noticias\",Canal autorizado\nhttps://.../stream.m3u8"></textarea></label><div class="actions"><button class="btn btn-primary btn-sm" data-action="import-m3u" type="button">Importar texto</button><label class="btn btn-sm" for="m3u-file" style="cursor:pointer">📂 Elegir archivo .m3u</label><input class="sr-only" type="file" id="m3u-file" accept=".m3u,.m3u8,text/plain,application/x-mpegURL"/></div></div>
  </div><div><div class="panel-card"><h2>Tu biblioteca editable</h2><p>${items.length} entradas propias y de demostración; los canales abiertos y películas incluidas son referencias de solo lectura; puedes guardarlos como favoritos.</p><div class="source-list">${items.map(it=>`<div class="source-row"><span style="min-width:0"><b>${esc(it.kind==='series'?`${it.seriesName||'Serie'} · ${it.title}`:it.title)} ${it.sample?'<span class="tiny-tag">DEMO</span>':''}</b><small>${esc(it.kind)} · ${esc(it.category)}</small></span><button class="mini-remove" data-action="delete" data-id="${esc(it.id)}" aria-label="Eliminar ${esc(it.title)}">Eliminar</button></div>`).join('')||'<p class="list-empty">No hay contenido.</p>'}</div></div>
@@ -1619,6 +1619,7 @@ function renderAdmin(){if(!nevixAdmin)return '';if(state.pinHash&&!state.unlocke
 
 /* NÉVIX private Cloudflare R2 Storage: no credentials in published HTML */
 let privateMovies=[];
+let ownerInventory=null,ownerInventoryError='',ownerInventoryLoading=false;
 let privateCatalogError='';
 let privateFamilyCode='';
 let privateStorageReady=false;
@@ -1632,7 +1633,7 @@ let privateBatchRenderAt=0;
 try{privateFamilyCode=sessionStorage.getItem('nevix-family-access')||'';}catch(_){}
 function privateFilmRail(){
  if(!privateFamilyCode&&!nevixAdmin)return '';
- if(!privateFamilyCode)return '<section class="catalog-rail"><div class="section-head"><h2>Mis películas en NÉVIX</h2></div>'
+ if(!privateFamilyCode&&!nevixAdmin)return '<section class="catalog-rail"><div class="section-head"><h2>Mis películas en NÉVIX</h2></div>'
   +'<p class="hint">Tus películas privadas se muestran al introducir el código de acceso familiar. El contenido no se ha eliminado.</p>'
   +'<button class="btn" type="button" data-action="private-login">🔐 Acceder a mis películas</button></section>';
  if(!privateMovies.length)return '<section class="catalog-rail"><div class="section-head"><h2>Mis películas en NÉVIX</h2></div>'
@@ -1680,10 +1681,10 @@ async function privateCheckStatus(){
  if(state.view==='admin')render();
 }
 async function loadPrivateMovies(showErrors=false){
- if(!privateFamilyCode||privateLoadPending)return;
+ if((!privateFamilyCode&&!nevixAdmin)||privateLoadPending)return;
  privateLoadPending=true;
  try{
-  const response=await privateRequest('/api/private/catalog',privateFamilyCode);
+  const response=await privateRequest('/api/private/catalog',nevixAdmin?'':privateFamilyCode,nevixAdmin);
   privateMovies=(Array.isArray(response.movies)?response.movies:[]).filter(x=>x&&x.privateMovie===true&&x.kind==='movie'&&typeof x.id==='string'&&typeof x.title==='string');
   privateCatalogError='';
   if(state.view==='inicio'||state.view==='movie'||state.view==='search'||state.view==='favorites')render();
@@ -1693,7 +1694,7 @@ async function loadPrivateMovies(showErrors=false){
    privateFamilyCode='';privateMovies=[];
    try{sessionStorage.removeItem('nevix-family-access');}catch(_){}
   }
-  privateCatalogError=expired?'Vuelve a ingresar el código familiar para ver tus películas.':'La biblioteca está guardada en R2, pero no se pudo consultar el catálogo. Intenta recargarlo; no vuelvas a subir archivos que ya terminaste.';
+  privateCatalogError=expired?(nevixAdmin?'No se pudo verificar la sesión administrativa. Recarga NÉVIX.':'Vuelve a ingresar el código familiar para ver tus películas.'):'La biblioteca está guardada en R2, pero no se pudo consultar el catálogo. Intenta recargarlo; no vuelvas a subir archivos que ya terminaste.';
   if(state.view==='inicio'||state.view==='movie'||state.view==='search'||state.view==='favorites')render();
   if(showErrors)toast(String(e.message||'No se pudo consultar el servidor privado.'));
  }finally{privateLoadPending=false;}
@@ -1718,9 +1719,9 @@ async function privateFamilyLogin(){
  }catch(e){toast(e.message||'No pudimos activar el acceso familiar.');}
 }
 async function playPrivateFilm(item){
- if(!privateFamilyCode){await privateFamilyLogin();if(!privateFamilyCode)return;}
+ if(!nevixAdmin&&!privateFamilyCode){await privateFamilyLogin();if(!privateFamilyCode)return;}
  try{
-  const result=await privateRequest('/api/private/stream?id='+encodeURIComponent(item.id),privateFamilyCode);
+  const result=await privateRequest('/api/private/stream?id='+encodeURIComponent(item.id),nevixAdmin?'':privateFamilyCode,nevixAdmin);
   if(!/^https:\/\//i.test(String(result.url||'')))throw Error('El servidor no devolvió un enlace de reproducción válido.');
   item.privateFallbackUrl=typeof result.fallbackPath==='string'&&/^\/api\/private\/video\?/.test(result.fallbackPath)?WATCHMODE_BACKEND+result.fallbackPath:'';
   item.privateFallbackExpiresIn=Math.max(60,Number(result.fallbackExpiresIn)||900);
@@ -1779,7 +1780,7 @@ async function privateSyncAdmin(){
    const panel=document.getElementById('private-pending-review');
    if(panel)panel.textContent='No hay películas pendientes de identificar.';
   }
-  if(privateFamilyCode)await loadPrivateMovies();
+  if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
  }catch(e){update('No se pudo revisar la biblioteca: '+String(e?.message||'Error de sincronización.'));}
  finally{if(button)button.disabled=false;}
 }
@@ -1790,6 +1791,34 @@ function privateLibraryPoster(it){
  const valid=/^https:\/\/image\.tmdb\.org\/t\/p\/w500\/[A-Za-z0-9_.-]+\.(?:jpg|png|webp)$/i.test(src)||src.length<=130000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(src);
  const fallback='<span class="r2-poster-fallback"'+(valid?' hidden':'')+'><span aria-hidden="true">🎬</span><span>'+(valid?'No disponible':'Sin portada')+'</span></span>';
  return '<span class="r2-library-poster">'+(valid?'<img loading="lazy" decoding="async" src="'+esc(src)+'" alt="Portada de '+esc(it.title||'película')+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false">':'')+fallback+'</span>';
+}
+function ownerInventoryMarkup(){
+ if(ownerInventory===null)return '<p class="hint">'+esc(ownerInventoryError||'Consultando películas guardadas en Cloudflare R2…')+'</p>';
+ const rows=ownerInventory;
+ const labels={ready:'Disponible',review:'Pendiente de identificar',processing:'Preparando video',processing_failed:'Preparación incompleta',new:'Pendiente',unsupported:'Formato no compatible'};
+ const available=rows.filter(x=>x.status==='ready').length;
+ return '<p class="hint">'+available+' disponibles · '+(rows.length-available)+' pendientes. Los respaldos originales se gestionan por separado.</p>'
+ +(ownerInventoryError?'<p class="hint">'+esc(ownerInventoryError)+'</p>':'')
+ +(rows.length?'<div class="source-list">'+rows.map(it=>{
+ const playable=it.status==='ready'&&privateMovies.some(x=>x.id===it.id);
+ return '<div class="source-row" style="gap:12px;align-items:center">'+privateLibraryPoster(it)+'<span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>'+esc(it.title||'Película pendiente')+'</b><small>'+esc(labels[it.status]||it.status||'Pendiente')+'</small></span>'+(playable?'<button class="btn btn-sm" data-action="play" data-id="'+esc(it.id)+'">▶ Ver</button>':'')+'</div>';
+ }).join('')+'</div>':'<p class="hint">No hay películas en el catálogo de R2.</p>');
+}
+function updateOwnerInventory(){
+ const area=document.getElementById('owner-r2-inventory'),count=document.getElementById('owner-r2-movie-count');
+ if(area)area.innerHTML=ownerInventoryMarkup();
+ if(count)count.textContent=ownerInventory===null?'—':String(ownerInventory.length);
+}
+async function loadOwnerInventory(){
+ if(!nevixAdmin||ownerInventoryLoading)return;
+ ownerInventoryLoading=true;ownerInventoryError='';
+ try{
+  const data=await privateRequest('/api/private/admin/catalog','',true);
+  if(!Array.isArray(data.items))throw Error('Catálogo no disponible');
+  ownerInventory=data.items.filter(x=>x&&/^priv-[a-f0-9]{24}$/.test(x.id)&&x.status!=='backup');
+  await loadPrivateMovies();
+ }catch(e){ownerInventoryError='No se pudo consultar R2: '+String(e?.message||'Error de conexión');}
+ finally{ownerInventoryLoading=false;updateOwnerInventory();}
 }
 async function privateManageR2(){
  const key=document.getElementById('private-admin-key')?.value?.trim()||'';
@@ -1949,7 +1978,7 @@ async function privateSaveR2Metadata(id,button,manualPoster=''){
  try{
   const answer=await privateRequest('/api/private/approve',key,true,'POST',{id,title,year,...(manualPoster?{manualPoster}:{})});
   if(!answer?.ok)throw Error('Render no confirmó la actualización.');
-  if(privateFamilyCode)await loadPrivateMovies();
+  if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
   await privateManageR2();
   toast('Título y portada corregidos. El MP4 original no se modificó.');
  }catch(error){
@@ -1980,7 +2009,7 @@ async function privateDeleteR2(id){
   toast('Archivo eliminado de Cloudflare R2. Espacio liberado: '+(Number(result.bytes||0)/1048576).toFixed(1)+' MiB.');
   state.sessionItems=state.sessionItems.filter(x=>x.id!==id);
   delete state.progress[id];
-  if(privateFamilyCode)await loadPrivateMovies();
+  if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
   await privateManageR2();
  }catch(error){toast('No se pudo eliminar: '+String(error?.message||'Error.'));}
  finally{if(button&&button.isConnected)button.disabled=false;}
@@ -2016,7 +2045,7 @@ async function privateApproveAdmin(id){
   await privateRequest('/api/private/approve',key,true,'POST',{id,title,year});
   toast('Película identificada y aprobada correctamente.');
   await privateReviewAdmin();
-  if(privateFamilyCode)await loadPrivateMovies();
+  if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
  }catch(e){toast('No se pudo aprobar: '+e.message);}
 }
 
@@ -2300,7 +2329,7 @@ async function privateWatchAutomaticMovie(key,started,onUpdate){
      update('Video verificado en formato MP4 compatible. Ya puedes probarlo en NÉVIX TV.');
     }
    }catch(_){update('Video preparado y verificado. Actualiza el catálogo de Películas.');}
-   if(privateFamilyCode)await loadPrivateMovies();
+   if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
    return true;
   }
   if(result.failed){
@@ -2669,7 +2698,7 @@ async function privateRemuxR2Admin(){
    if(movies.length===1&&movies[0].remuxed){
     forgetJob();
     show('MP4 estándar ya guardado en Cloudflare R2. El original sigue como respaldo. Abre Películas y comprueba la reproducción.');
-    if(privateFamilyCode)await loadPrivateMovies();
+    if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
     return true;
    }
   }catch(_){}
@@ -2736,7 +2765,7 @@ async function privateRemuxR2Admin(){
    if(item.completed){
     forgetJob();
     show('MP4 estándar listo. Archivo original conservado en R2. Abre Películas para probarlo.');
-    if(privateFamilyCode)await loadPrivateMovies();
+    if(nevixAdmin)await loadOwnerInventory();else if(privateFamilyCode)await loadPrivateMovies();
     return;
    }
    if(item.failed){
@@ -2755,7 +2784,7 @@ async function privateRemuxR2Admin(){
 
 function render({focusSearch=false}={}){stopVisibleYoutubeCheck();els.nav.innerHTML=navHTML();const bottom=$('#mobile-bottom-nav');if(bottom)bottom.innerHTML=mobileNavHTML();if(els.crumb)els.crumb.innerHTML=`NÉVIX TV <span>/</span> ${esc(NAMES[state.view])}`;
  const content={inicio:renderHome,live:renderLive,movie:()=>renderCatalog('movie'),series:()=>renderCatalog('series'),favorites:renderFavorites,search:renderSearch,admin:renderAdmin}[state.view];stopHomePreview();els.main.innerHTML=content?content():renderHome();try{window.nevixAdvertising?.renderAdmin();}catch(_){}document.querySelectorAll('.cinema-tab').forEach(btn=>{const active=btn.dataset.view===state.view;btn.classList.toggle('active',active);btn.setAttribute('aria-current',active?'page':'false');});if(state.view==='inicio'&&homePreviewActive)mountHomePreview();if(focusSearch)$('#global-search')?.focus();}
-function go(view){if(view!=='inicio'){homePreviewActive=false;stopHomePreview();}if(view==='netflix'||view==='free')view='movie';if(!NAMES[view])view='inicio';state.view=view;state.category='Todos';state.search='';$('#sidebar').classList.remove('open');location.hash=view;render({focusSearch:view==='search'});if(view==='live')loadCountry('ve');if(view==='movie'&&!state.movieAttempted)loadWatchmodeCatalog();if(view==='series'&&!state.seriesAttempted)loadWatchmodeSeries();window.scrollTo({top:0,behavior:'instant'});}
+function go(view){if(view!=='inicio'){homePreviewActive=false;stopHomePreview();}if(view==='netflix'||view==='free')view='movie';if(!NAMES[view])view='inicio';state.view=view;state.category='Todos';state.search='';$('#sidebar').classList.remove('open');location.hash=view;render({focusSearch:view==='search'});if(view==='admin'&&nevixAdmin)void loadOwnerInventory();if(view==='live')loadCountry('ve');if(view==='movie'&&!state.movieAttempted)loadWatchmodeCatalog();if(view==='series'&&!state.seriesAttempted)loadWatchmodeSeries();window.scrollTo({top:0,behavior:'instant'});}
 function openDetail(id){const it=itemById(id);if(!it)return toast('No encontramos este contenido.');state.selected=it.id;const relevant=it.kind==='series'&&!it.watchmode?allItems().filter(x=>x.kind==='series'&&(x.seriesName||x.title)===(it.seriesName||it.title)).sort((a,b)=>(a.season-b.season)||(a.episode-b.episode)):[];
  els.modal.innerHTML=`<div class="detail-modal-root" role="presentation"><div class="detail-modal" role="dialog" aria-modal="true" aria-label="${esc(displayTitle(it))}"><button class="close-x" data-action="close-detail" aria-label="Cerrar">×</button><div class="detail-art">${artwork(it)}</div><div class="detail-body"><span class="eyebrow">${it.kind==='live'?'TELEVISIÓN':it.kind==='series'?'SERIE':'PELÍCULA / VIDEO'} ${it.sample?'· DEMOSTRACIÓN':''}</span><h1>${esc(displayTitle(it))}</h1><p class="text-muted">${esc(it.category)} ${it.year?'· '+esc(it.year):''} ${it.kind==='series'?`· ${relevant.length} episodio(s)`:''}</p><p>${esc(it.description||'Contenido agregado a tu biblioteca.')}</p><div class="actions">${it.official?`<a class="btn btn-primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">↗ Reproductor oficial</a>`:`<button class="btn btn-primary" data-action="play" data-id="${esc(it.id)}">▶ ${state.progress[it.id]?.time>1?'Continuar':'Reproducir'}</button>`}<button class="btn" data-action="favorite" data-id="${esc(it.id)}">${state.favorites.includes(it.id)?'♥ En mi lista':'♡ Añadir a mi lista'}</button></div>${relevant.length?`<div class="section-head"><h2>Episodios</h2></div><div class="episode-list">${relevant.map(ep=>`<button class="episode-item" data-action="play" data-id="${esc(ep.id)}"><span>▶ <b>T${ep.season||1} · E${ep.episode||1}</b> — ${esc(ep.title)}</span><small>Ver episodio</small></button>`).join('')}</div>`:''}<p class="hint" style="margin-top:22px">Fuente: ${esc(it.source)}${it.sample?' · Clip original de prueba':''}</p></div></div></div>`;
  els.modal.querySelector('.close-x')?.focus();}
@@ -3398,7 +3427,7 @@ async function preparePrivateAudio(item,video){
  video.addEventListener('ended',()=>audio.pause());
  audio.addEventListener('error',()=>{if(privateAudioContext===ctx){setPrivateAudio('original');label.textContent='No se pudo reproducir el audio español en este dispositivo.';}});
  try{
-  const data=await privateRequest('/api/private/dubbing/status?id='+encodeURIComponent(item.id),privateFamilyCode);
+  const data=await privateRequest('/api/private/dubbing/status?id='+encodeURIComponent(item.id),nevixAdmin?'':privateFamilyCode,nevixAdmin);
   if(privateAudioContext!==ctx)return;
   const supported=Boolean(audio.canPlayType('audio/flac')||audio.canPlayType('audio/x-flac'));
   if(data.available&&typeof data.audioUrl==='string'&&/^https:\/\//.test(data.audioUrl)&&supported){
@@ -3449,7 +3478,7 @@ function resetApp(){if(!confirm('¿Restaurar los datos de demostración? Se perd
 
 document.addEventListener('click',async e=>{const target=e.target.closest('[data-action]');if(!target)return;const a=target.dataset.action;const id=target.dataset.id;
  if(!nevixAdmin&&(a==='nav'&&target.dataset.view==='admin'||a.startsWith('private-')&&a!=='private-retry-catalog'||['delete','import-m3u','export-json','set-pin','remove-pin','lock','reset'].includes(a)))return;
- switch(a){case 'nav':go(target.dataset.view);break;case 'home-country':{homePreviewActive=false;stopHomePreview();state.view='live';state.category='Todos';location.hash='live';render();await loadCountry(target.dataset.code);window.scrollTo({top:0,behavior:'instant'});if(target.dataset.code==='doc')void verifyYoutubeVisible();break;}case 'home-preview':{if(!id)return;homePreviewId=id;homePreviewActive=true;render();break;}case 'home-expand':{const panel=document.getElementById('home-live-preview');if(!panel)break;if(!homePreviewActive){const candidate=homePreviewSource();if(!candidate)break;homePreviewId=candidate.id;homePreviewActive=true;render();}const activePanel=document.getElementById('home-live-preview');if(activePanel){const expand=!activePanel.classList.contains('nevix-preview-expanded');activePanel.classList.toggle('nevix-preview-expanded',expand);document.documentElement.classList.toggle('nevix-theater-lock',expand);document.body.classList.toggle('nevix-theater-lock',expand);const btn=activePanel.querySelector('[data-action="home-expand"]');if(btn){btn.textContent=expand?'↙':'⛶';btn.setAttribute('aria-label',expand?'Volver a pantalla normal':'Pantalla completa');btn.setAttribute('title',expand?'Pantalla normal':'Pantalla completa');}}break;}case 'private-login':await privateFamilyLogin();break;case 'private-upload-draft-remove':privateRemoveUploadDraft(id);break;case 'private-upload-poster':void privateFindUploadPoster(id);break;case 'private-upload-clear-poster':privateClearDraftPoster(id);break;case 'private-retry-upload':void privateRetryUpload(id);break;case 'private-retry-catalog':void loadPrivateMovies(true);break;case 'private-sync':void privateSyncAdmin();break;case 'private-upload':void privateUploadAdmin();break;
+ switch(a){case 'nav':go(target.dataset.view);break;case 'home-country':{homePreviewActive=false;stopHomePreview();state.view='live';state.category='Todos';location.hash='live';render();await loadCountry(target.dataset.code);window.scrollTo({top:0,behavior:'instant'});if(target.dataset.code==='doc')void verifyYoutubeVisible();break;}case 'home-preview':{if(!id)return;homePreviewId=id;homePreviewActive=true;render();break;}case 'home-expand':{const panel=document.getElementById('home-live-preview');if(!panel)break;if(!homePreviewActive){const candidate=homePreviewSource();if(!candidate)break;homePreviewId=candidate.id;homePreviewActive=true;render();}const activePanel=document.getElementById('home-live-preview');if(activePanel){const expand=!activePanel.classList.contains('nevix-preview-expanded');activePanel.classList.toggle('nevix-preview-expanded',expand);document.documentElement.classList.toggle('nevix-theater-lock',expand);document.body.classList.toggle('nevix-theater-lock',expand);const btn=activePanel.querySelector('[data-action="home-expand"]');if(btn){btn.textContent=expand?'↙':'⛶';btn.setAttribute('aria-label',expand?'Volver a pantalla normal':'Pantalla completa');btn.setAttribute('title',expand?'Pantalla normal':'Pantalla completa');}}break;}case 'private-refresh-owner-library':void loadOwnerInventory();break;case 'private-login':await privateFamilyLogin();break;case 'private-upload-draft-remove':privateRemoveUploadDraft(id);break;case 'private-upload-poster':void privateFindUploadPoster(id);break;case 'private-upload-clear-poster':privateClearDraftPoster(id);break;case 'private-retry-upload':void privateRetryUpload(id);break;case 'private-retry-catalog':void loadPrivateMovies(true);break;case 'private-sync':void privateSyncAdmin();break;case 'private-upload':void privateUploadAdmin();break;
   case 'private-cancel-upload':void privateCancelUploadRow(id,false);break;case 'private-remove-upload':void privateCancelUploadRow(id,true);break;
   case 'private-remux-r2':void privateRemuxR2Admin();break;case 'private-dubbing-start':void requestPrivateDubbing(id);break;case 'private-library':void privateManageR2();break;case 'private-r2-edit':void privateEditR2(id);break;case 'private-r2-poster-preview':void privatePreviewR2Poster(id);break;case 'private-r2-edit-save':void privateSaveR2Metadata(id,target);break;case 'private-r2-edit-cancel':document.getElementById('private-edit-'+id)?.remove();break;case 'private-r2-delete':void privateDeleteR2(id);break;case 'private-review':void privateReviewAdmin();break;case 'private-approve':void privateApproveAdmin(id);break;case 'go-search':go('search');break;case 'toggle-menu':$('#sidebar').classList.toggle('open');break;case 'close-menu':$('#sidebar').classList.remove('open');break;case 'filter':state.category=target.dataset.category;render();break;case 'load-country':{const code=$('#country-select')?.value||'ve';await loadCountry(code,true);if(code==='doc')void verifyYoutubeVisible();break;}case 'live-check-youtube':void verifyYoutubeVisible();break;case 'quick-country':{const code=target.dataset.code;await loadCountry(code);if(code==='doc')void verifyYoutubeVisible();break;}case 'reset-country-filter':state.category='Todos';state.liveShown=100;render();break;case 'show-more-live':state.liveShown+=100;render();break;case 'refresh-movies':state.movieAttempted=false;state.moviePage={recent:0,popular:0};state.movieTotalPages={recent:0,popular:0};loadWatchmodeCatalog();break;case 'more-movies':void loadWatchmodeSection(target.dataset.section==='recent'?'recent':'popular',true);break;case 'refresh-series':state.seriesAttempted=false;state.seriesPage={recent:0,popular:0};state.seriesTotalPages={recent:0,popular:0};loadWatchmodeSeries();break;case 'more-series':void loadWatchmodeSeriesSection(target.dataset.section==='recent'?'recent':'popular',true);break;case 'select-channel':state.selectedChannel=id;render();play(id);break;case 'retry-stream':play(id);break;case 'unmute-youtube':unmuteYoutube();break;case 'unmute-player':{const video=$('#nevix-player');if(video){video.muted=false;video.play().catch(()=>{video.muted=true;toast('El navegador bloqueó el audio automático. Usa el volumen del reproductor.');});const button=$('#player-unmute');if(button)button.hidden=true;}break;}case 'switch-stream-engine':switchStreamEngine();break;case 'test-hls':play('nevix-hls-test');break;case 'show-player-diagnostics':{const d=$('#player-details');if(d){if(!d.textContent){const v=$('#nevix-player');d.textContent='Origen: '+location.protocol+' · HLS.js: '+(window.Hls?.isSupported?.()?'disponible':window.Hls?'no compatible':'no cargado')+' · HLS nativo: '+(v?.canPlayType('application/vnd.apple.mpegurl')||'no')+' · Red: '+(navigator.onLine?'en línea':'sin conexión')+' · La fuente y sus permisos deben verificarse por separado.';}d.hidden=!d.hidden;}break;}case 'detail':openDetail(id);break;case 'close-detail':closeDetail();break;case 'close-player':closePlayer();break;case 'toggle-player-fullscreen':togglePlayerFullscreen();break;case 'play':play(id);break;case 'favorite':toggleFavorite(id);break;case 'delete':deleteItem(id);break;case 'import-m3u':importM3uText($('#m3u-text')?.value||'');break;case 'export-json':downloadJSON();break;case 'set-pin':await setPin();break;case 'remove-pin':if(confirm('¿Quitar protección PIN en este dispositivo?')){state.pinHash='';store();render();}break;case 'lock':state.unlocked=false;render();break;case 'reset':resetApp();break;}
 });
@@ -3588,8 +3617,8 @@ void privateCheckStatus();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void loadNetflixSettings();});
 setInterval(()=>{if(document.visibilityState==='visible')void loadNetflixSettings();},45000);
 setInterval(()=>{if(document.visibilityState!=='visible'||state.playing||visibleYoutubeCheck||homePreviewActive||activeCountryLoad||!['inicio','live','favorites','search'].includes(state.view))return;const now=Date.now(),expired=state.worldChannels.some(x=>!isVerifiedLive(x,now))||Object.values(youtubeProof).some(x=>!Number.isFinite(x?.testedAt)||now-x.testedAt>=LIVE_PROOF_TTL);if(expired){state.worldChannels=state.worldChannels.filter(x=>isVerifiedLive(x,now));for(const [id,p] of Object.entries(youtubeProof))if(!Number.isFinite(p?.testedAt)||now-p.testedAt>=LIVE_PROOF_TTL)delete youtubeProof[id];persistYoutubeProof();store();render();}},30000);
-if(privateFamilyCode)void loadPrivateMovies();
-setInterval(()=>{if(privateFamilyCode&&document.visibilityState==='visible')void loadPrivateMovies();},180000);
+if(nevixAdmin)void loadOwnerInventory();else if(privateFamilyCode)void loadPrivateMovies();
+setInterval(()=>{if(document.visibilityState!=='visible')return;if(nevixAdmin)void loadOwnerInventory();else if(privateFamilyCode)void loadPrivateMovies();},180000);
 
 
 window.nevixCatalogueStarted=true;
