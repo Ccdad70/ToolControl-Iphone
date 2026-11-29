@@ -171,6 +171,50 @@ async function movieLink(id){
 }
 const privateFilms=createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin:ORIGIN});
 const billing=createTestBilling({origin:ORIGIN,authConfig:nevixAuthConfig,authorize:authorizeCatalogue,send});
+
+// Live Stripe preflight is separate from the working sandbox. Never open real
+// checkout until durable subscription ownership and entitlement reconciliation
+// have been implemented and verified. No secrets or customer data in logs.
+const LIVE_PRICE='price_1UhGDHBkZ7stPyMFzX4KX4bX';
+const liveKey=String(process.env.STRIPE_LIVE_SECRET_KEY||'').trim();
+const liveWebhookSecret=String(process.env.STRIPE_LIVE_WEBHOOK_SECRET||'').trim();
+const liveKeyOK=/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(liveKey);
+const liveWebhookOK=/^whsec_[A-Za-z0-9]+$/.test(liveWebhookSecret);
+let liveStripePromise;
+function liveStripeClient(){
+ if(!liveKeyOK)throw Error('live_key_missing');
+ if(!liveStripePromise)liveStripePromise=import('stripe').then(({default:Stripe})=>new Stripe(liveKey,{timeout:12000,maxNetworkRetries:1})).catch(e=>{liveStripePromise=null;throw e;});
+ return liveStripePromise;
+}
+async function liveStripeReadiness(){
+ const prefix='NÉVIX Stripe live preflight: ';
+ if(!liveKeyOK){console.log(prefix+'key_missing_or_invalid_format webhook_configured='+liveWebhookOK+' checkout_enabled=false');return;}
+ try{
+  const stripe=await liveStripeClient();
+  const p=await stripe.prices.retrieve(LIVE_PRICE);
+  const valid=p?.id===LIVE_PRICE&&p.livemode===true&&p.active===true&&p.currency==='usd'&&p.unit_amount===150&&p.recurring?.interval==='month'&&p.recurring?.interval_count===1;
+  const tax=['inclusive','exclusive','unspecified'].includes(p?.tax_behavior)?p.tax_behavior:'unknown';
+  console.log(prefix+(valid?'price_verified_usd_150_monthly':'price_mismatch')+' webhook_configured='+liveWebhookOK+' tax_behavior='+tax+' checkout_enabled=false');
+ }catch(e){console.error(prefix+'provider_error '+String(e?.type||e?.name||'Error').replace(/[^a-zA-Z0-9_]/g,'').slice(0,80)+' webhook_configured='+liveWebhookOK+' checkout_enabled=false');}
+}
+async function liveStripeWebhook(req,res){
+ if(!liveKeyOK||!liveWebhookOK){send(res,503,{error:'live_webhook_not_configured'});return;}
+ const signature=req.headers['stripe-signature'];
+ if(typeof signature!=='string'){send(res,400,{error:'signature_required'});return;}
+ let event;
+ try{
+  const stripe=await liveStripeClient();
+  let length=0;const chunks=[];
+  for await(const chunk of req){length+=chunk.length;if(length>262144){send(res,413,{error:'body_too_large'});return;}chunks.push(chunk);}
+  event=stripe.webhooks.constructEvent(Buffer.concat(chunks),signature,liveWebhookSecret);
+ }catch{send(res,400,{error:'invalid_stripe_signature'});return;}
+ if(event.livemode!==true){send(res,400,{error:'live_events_only'});return;}
+ // Deliberately return retryable failure; a 2xx would lose a paid event while
+ // the real entitlement writer is not ready. The sandbox remains independent.
+ console.warn('NÉVIX Stripe live preflight: signed_event_verified checkout_enabled=false reconciliation_pending');
+ send(res,503,{error:'live_entitlement_reconciliation_pending'});
+}
+
 const server=http.createServer(async(req,res)=>{
  if(req.method==='OPTIONS'){
   if(String(req.url||'').startsWith('/api/private/upload/part'))
@@ -181,6 +225,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url||'/','http://localhost');
  // Stripe sends signed server-to-server events without the browser Origin header.
  if(url.pathname==='/api/stripe/webhook'&&req.method==='POST'){await billing.webhook(req,res);return;}
+ if(url.pathname==='/api/stripe/live-webhook'&&req.method==='POST'){await liveStripeWebhook(req,res);return;}
  if(req.method==='POST'&&(url.pathname==='/api/private/upload/start'||url.pathname==='/api/private/upload/part'&&url.searchParams.get('part')==='1'))
   console.log('NÉVIX MP4 upload incoming: endpoint='+url.pathname.split('/').pop()+' origin_ok='+(req.headers.origin===ORIGIN));
  if(url.pathname==='/health'&&req.method==='GET'){send(res,200,{ok:true,configured:Boolean(KEY),countries:['US','CO'],mode:'combined',posters:TMDB_KEY?'TMDB':'illustrative-placeholder',privateStorage:privateFilms.configured});return;}
@@ -246,6 +291,7 @@ server.listen(PORT,'0.0.0.0',()=>{
  const repairTools=mediaToolsReady();
  console.log('NÉVIX multimedia readiness: ffmpeg='+repairTools.ffmpeg+' ffprobe='+repairTools.ffprobe+' h264_encode='+repairTools.h264Encoder+' aac_encode='+repairTools.aacEncoder);
  void billing.readiness();
+ void liveStripeReadiness();
  void privateFilms.checkConnection().then(result=>{
   console.log('NÉVIX Cloudflare R2 storage probe: configured='+privateFilms.configured+' connected='+result.ok+' reason='+result.reason+(result.issues?.length?' invalid_fields='+result.issues.join(',') : ''));
   if(result.ok){
