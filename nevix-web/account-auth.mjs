@@ -1,17 +1,25 @@
-// NÉVIX TV — managed Supabase Auth, staging only.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-const config=await fetch('./auth-config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Configuración no disponible');return r.json();});
+// NÉVIX TV — official managed authentication.
+async function init(){
 const form=document.querySelector('#account-form');
 const status=document.querySelector('#account-status');
 const mode=document.querySelector('#account-mode');
 const buttons=document.querySelectorAll('[data-mode]');
 const say=x=>{status.textContent=x;};
-const sb=createClient(config.supabaseUrl,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true}});
+const config=await fetch('./auth-config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Configuración no disponible');return r.json();});
+if(config.supabaseUrl!=='https://phifevfjzjbnmhjtdeeq.supabase.co'||!config.publishableKey.startsWith('sb_publishable_'))throw Error('Invalid project');
+const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm');
+const sb=createClient(config.supabaseUrl,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
 const redirectTo=config.accountPage;
 let recovery=false;
 let currentUser=null;
+let busy=false;
 function display(next){
  mode.value=next;
+ form.hidden=false;
+ const password=form.elements.password;
+ password.autocomplete=next==='login'?'current-password':'new-password';
+ password.minLength=['signup','recovery'].includes(next)?12:1;
+ form.elements.confirmPassword.minLength=12;
  for(const item of form.querySelectorAll('[data-field]')){
   const show=item.dataset.field.split(' ').includes(next);item.hidden=!show;
   for(const input of item.querySelectorAll('input')){input.disabled=!show;input.required=show&&input.dataset.optional!=='true';}
@@ -21,9 +29,9 @@ function display(next){
 }
 async function loadAccount(){
  const {data,error}=await sb.auth.getUser();
- if(error||!data.user){currentUser=null;display('login');say('Inicia sesión. El registro público sigue deshabilitado durante las pruebas.');return;}
+ if(error||!data.user){currentUser=null;display('login');say(config.publicRegistrationEnabled?'Inicia sesión o crea una cuenta.':'Registro no habilitado.');return;}
  currentUser=data.user;
- if(recovery){display('recovery');return;}
+ if(recovery){display('recovery');say('Elige una nueva contraseña.');return;}
  if(!currentUser.email_confirmed_at){say('Confirma tu correo antes de completar tu cuenta.');return;}
  const profile=await sb.from('nevix_profiles').select('first_name,last_name').eq('user_id',currentUser.id).maybeSingle();
  if(profile.error){say('No se pudo consultar tu perfil.');return;}
@@ -37,12 +45,13 @@ async function loadAccount(){
 sb.auth.onAuthStateChange((event)=>{
  if(event==='PASSWORD_RECOVERY'){recovery=true;display('recovery');}
 });
-for(const btn of buttons)btn.addEventListener('click',()=>{if(currentUser||recovery)return;form.reset();display(btn.dataset.mode);say('');});
+for(const btn of buttons)btn.addEventListener('click',()=>{if(currentUser||recovery||busy)return;form.reset();display(btn.dataset.mode);say('');});
 form.addEventListener('submit',async e=>{
- e.preventDefault();const submit=document.querySelector('#account-submit');submit.disabled=true;say('Procesando…');
+ e.preventDefault();if(busy)return;busy=true;const submit=document.querySelector('#account-submit');submit.disabled=true;say('Procesando…');
  try{
   const values=Object.fromEntries(new FormData(form));const action=mode.value;
   if(!config.publicRegistrationEnabled&&action==='signup'){say('El registro público aún no está habilitado.');return;}
+  if(['signup','recovery'].includes(action)&&values.password?.length<12){say('La contraseña debe tener al menos 12 caracteres.');return;}
   if(['signup','recovery'].includes(action)&&values.password!==values.confirmPassword){say('Las contraseñas no coinciden.');return;}
   if(action==='signup'){
    const {error}=await sb.auth.signUp({email:values.email,password:values.password,options:{emailRedirectTo:redirectTo}});
@@ -68,9 +77,12 @@ form.addEventListener('submit',async e=>{
    const {error}=await sb.from('nevix_profiles').insert({user_id:currentUser.id,first_name:values.firstName.trim(),last_name:values.lastName.trim(),identity_number:identity,phone,privacy_version:'v1'});
    if(error)throw error;form.reset();await loadAccount();
   }
- }catch{say('No se pudo completar la solicitud. Verifica los datos o vuelve a intentarlo.');}finally{submit.disabled=false;}
+ }catch{say('No se pudo completar la solicitud. Verifica los datos o vuelve a intentarlo.');}finally{submit.disabled=false;busy=false;}
 });
 document.querySelector('#account-signout').addEventListener('click',async()=>{await sb.auth.signOut();recovery=false;currentUser=null;form.hidden=false;form.reset();display('login');say('Sesión cerrada.');});
 display('login');
-document.querySelector('#account-fields').disabled=false;
+await sb.auth.getSession();
 await loadAccount();
+document.querySelector('#account-fields').disabled=false;
+}
+init().catch(()=>{document.querySelector('#account-status').textContent='No se pudo iniciar el servicio de cuentas. Recarga la página y vuelve a intentarlo.';});
