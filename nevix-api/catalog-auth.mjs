@@ -10,6 +10,8 @@ export async function authorizeCatalogue(header,config,request=fetch,timeout=ms=
   if(!userResponse.ok)return 503;
   const user=await userResponse.json();
   if(!user.email_confirmed_at||user.is_anonymous||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(user.id||''))return 403;
+  // The separately verified operational owner does not need a subscriber profile.
+  if(String(user.email||'').toLowerCase()==='tvnevix@gmail.com')return 200;
   const profileResponse=await request(config.supabaseUrl+'/rest/v1/nevix_profiles?select=user_id&user_id=eq.'+encodeURIComponent(user.id)+'&limit=1',{headers,signal:timeout(8000)});
   if(profileResponse.status===401)return 401;
   if(!profileResponse.ok)return 503;
