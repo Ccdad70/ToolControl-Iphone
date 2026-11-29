@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { authorizeCatalogue } from './catalog-auth.mjs';
+import { createTestBilling } from './stripe-test.mjs';
 import { authorizeAdministrator } from './admin-auth.mjs';
 let nevixAuthConfig=null;
 try{nevixAuthConfig=JSON.parse(readFileSync(new URL('../nevix-web/auth-config.json',import.meta.url),'utf8'));}catch{console.error('NÉVIX account configuration unavailable');}
@@ -169,6 +170,7 @@ async function movieLink(id){
  });
 }
 const privateFilms=createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin:ORIGIN});
+const billing=createTestBilling({origin:ORIGIN,authConfig:nevixAuthConfig,authorize:authorizeCatalogue,send});
 const server=http.createServer(async(req,res)=>{
  if(req.method==='OPTIONS'){
   if(String(req.url||'').startsWith('/api/private/upload/part'))
@@ -177,6 +179,8 @@ const server=http.createServer(async(req,res)=>{
   res.writeHead(204,{'access-control-allow-origin':ORIGIN,'access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'Content-Type, Authorization, X-Nevix-Access-Code, X-Nevix-Admin-Key','access-control-max-age':'600'});res.end();return;
  }
  const url=new URL(req.url||'/','http://localhost');
+ // Stripe sends signed server-to-server events without the browser Origin header.
+ if(url.pathname==='/api/stripe/webhook'&&req.method==='POST'){await billing.webhook(req,res);return;}
  if(req.method==='POST'&&(url.pathname==='/api/private/upload/start'||url.pathname==='/api/private/upload/part'&&url.searchParams.get('part')==='1'))
   console.log('NÉVIX MP4 upload incoming: endpoint='+url.pathname.split('/').pop()+' origin_ok='+(req.headers.origin===ORIGIN));
  if(url.pathname==='/health'&&req.method==='GET'){send(res,200,{ok:true,configured:Boolean(KEY),countries:['US','CO'],mode:'combined',posters:TMDB_KEY?'TMDB':'illustrative-placeholder',privateStorage:privateFilms.configured});return;}
@@ -214,41 +218,8 @@ const server=http.createServer(async(req,res)=>{
   }
   await privateFilms.handle(req,res,url,{verifiedOwnerRead});return;
  }
- // Stripe Checkout Studio: test-only, disabled until explicitly configured.
- if(url.pathname==='/api/create-checkout-session'&&req.method==='POST'){
-  const access=await authorizeCatalogue(req.headers.authorization,nevixAuthConfig);
-  if(access!==200){send(res,access,{error:'subscriber_access_required'});return;}
-  const secret=String(process.env.STRIPE_SECRET_KEY||'').trim();
-  const price=String(process.env.STRIPE_PRICE_ID||'price_...').trim();
-  const success=String(process.env.STRIPE_SUCCESS_URL||'https://example.com/success?session_id={CHECKOUT_SESSION_ID}');
-  const cancel=String(process.env.STRIPE_CANCEL_URL||'https://example.com/cancel');
-  const validReturn=value=>{try{return new URL(value).origin===ORIGIN;}catch{return false;}};
-  if(process.env.STRIPE_TEST_CHECKOUT_ENABLED!=='true'||!/^sk_test_[A-Za-z0-9]+$/.test(secret)||!/^price_[A-Za-z0-9]+$/.test(price)||!validReturn(success)||!validReturn(cancel)||!success.includes('{CHECKOUT_SESSION_ID}')){
-   send(res,503,{error:'stripe_test_not_configured'});return;
-  }
-  try{
-   const {default:Stripe}=await import('stripe');
-   const stripe=new Stripe(secret);
-   const session=await stripe.checkout.sessions.create({
-    ui_mode:'hosted_page',
-    mode:'subscription',
-    billing_address_collection:'auto',
-    phone_number_collection:{enabled:false},
-    automatic_tax:{enabled:false},
-    allow_promotion_codes:false,
-    payment_method_collection:'always',
-    submit_type:'auto',
-    integration_identifier:'hosted_web_0001',
-    origin_context:'web',
-    success_url:success,
-    cancel_url:cancel,
-    line_items:[{price,quantity:1}]
-   });
-   if(!session.url||session.livemode!==false){send(res,502,{error:'stripe_test_session_invalid'});return;}
-   send(res,200,{url:session.url});
-  }catch(e){console.error('NÉVIX Stripe test checkout failed: '+String(e?.type||e?.name||'Error'));send(res,502,{error:'stripe_checkout_unavailable'});}
-  return;
- }
+ if(url.pathname==='/api/create-checkout-session'&&req.method==='POST'){await billing.checkout(req,res);return;}
+ if(url.pathname==='/api/stripe/test-status'&&req.method==='GET'){await billing.status(req,res,url);return;}
  if(req.method!=='GET'){send(res,405,{error:'method_not_allowed'});return;}
  try{
   if(url.pathname==='/api/movies'||url.pathname==='/api/series'||/^\/api\/movie\/[0-9]{1,12}$/.test(url.pathname)){
@@ -274,6 +245,7 @@ server.listen(PORT,'0.0.0.0',()=>{
  console.log('NÉVIX catalog ready; configured='+Boolean(KEY)+'; mode=combined; tmdb_posters='+Boolean(TMDB_KEY));
  const repairTools=mediaToolsReady();
  console.log('NÉVIX multimedia readiness: ffmpeg='+repairTools.ffmpeg+' ffprobe='+repairTools.ffprobe+' h264_encode='+repairTools.h264Encoder+' aac_encode='+repairTools.aacEncoder);
+ void billing.readiness();
  void privateFilms.checkConnection().then(result=>{
   console.log('NÉVIX Cloudflare R2 storage probe: configured='+privateFilms.configured+' connected='+result.ok+' reason='+result.reason+(result.issues?.length?' invalid_fields='+result.issues.join(',') : ''));
   if(result.ok){

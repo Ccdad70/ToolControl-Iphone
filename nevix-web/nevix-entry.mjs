@@ -2,6 +2,12 @@ import { connectNevix } from './nevix-session.mjs';
 const status=document.querySelector('#nevix-entry-message');
 const toAccount=()=>location.replace('./account-preview.html');
 async function start(){
+ const stripeReturn=new URLSearchParams(location.search);
+ if(['success','cancel'].includes(stripeReturn.get('stripe'))){
+  const next=new URLSearchParams({manage:'1',stripe:stripeReturn.get('stripe')});
+  if(stripeReturn.has('session_id'))next.set('session_id',stripeReturn.get('session_id'));
+  location.replace('./account-preview.html?'+next.toString());return;
+ }
  const hash=new URLSearchParams(location.hash.slice(1));
  if(hash.has('access_token')||hash.has('error')||new URLSearchParams(location.search).has('code')){
   location.replace('./account-preview.html'+location.search+location.hash);return;

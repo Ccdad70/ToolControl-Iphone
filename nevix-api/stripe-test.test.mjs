@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {matchesPrice,testSubscriptionState} from './stripe-test.mjs';
+const price={id:'price_test',livemode:false,active:true,currency:'usd',unit_amount:150,recurring:{interval:'month',interval_count:1}};
+const uid='00000000-0000-0000-0000-000000000001';
+const now=1700000000000;
+const sub={livemode:false,metadata:{nevix_app:'nevix_tv_test',nevix_user_id:uid},status:'active',items:{data:[{price,quantity:1,current_period_end:1701000000}]},latest_invoice:{status:'paid',livemode:false,currency:'usd',amount_paid:150}};
+test('only USD 1.50 recurring monthly test price',()=>{assert.equal(matchesPrice(price,price.id),true);for(const bad of [{livemode:true},{unit_amount:151},{active:false},{currency:'eur'},{recurring:{interval:'year',interval_count:1}}])assert.equal(matchesPrice({...price,...bad},price.id),false);});
+test('paid active sandbox subscription',()=>assert.deepEqual(testSubscriptionState(sub,uid,price.id,now),{status:'active_test',premiumUntil:new Date(1701000000000).toISOString()}));
+test('wrong account, price or live mode rejected',()=>{assert.equal(testSubscriptionState(sub,'wrong',price.id,now),null);assert.equal(testSubscriptionState(sub,uid,'price_other',now),null);assert.equal(testSubscriptionState({...sub,livemode:true},uid,price.id,now),null);});
+test('unpaid, cancelled, expired, or wrong invoice mode is not active',()=>{for(const s of [{...sub,status:'canceled'},{...sub,latest_invoice:{...sub.latest_invoice,status:'open'}},{...sub,latest_invoice:{...sub.latest_invoice,livemode:true}},{...sub,latest_invoice:{...sub.latest_invoice,amount_paid:0}}])assert.equal(testSubscriptionState(s,uid,price.id,now).status,'not_active');assert.equal(testSubscriptionState(sub,uid,price.id,1701000000001).status,'not_active');});

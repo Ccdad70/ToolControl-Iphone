@@ -16,6 +16,44 @@ const planCard=document.getElementById('account-plan');
 const options=document.getElementById('account-options');
 const overview=document.getElementById('account-plan-overview');
 let planRevision=0;
+const billingButton=document.getElementById('account-stripe-checkout');
+const billingStatus=document.getElementById('account-stripe-status');
+const billingApi='https://nevix-catalog-api.onrender.com';
+async function billingRequest(path,method='GET'){
+ const {data,error}=await sb.auth.getSession();
+ if(error||!data.session)throw Error('session unavailable');
+ const r=await fetch(billingApi+path,{method,headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:AbortSignal.timeout(25000)});
+ const result=await r.json();
+ if(!r.ok)throw Error(result.error||'stripe_unavailable');
+ return result;
+}
+async function showTestBilling(revision){
+ billingButton.disabled=true;billingStatus.textContent='Comprobando Stripe…';
+ const params=new URLSearchParams(location.search),returnState=params.get('stripe'),session=params.get('session_id');
+ try{
+  const state=await billingRequest('/api/stripe/test-status'+(returnState==='success'&&session?'?session_id='+encodeURIComponent(session):''));
+  if(revision!==planRevision)return;
+  if(state.status==='disabled'){billingStatus.textContent='Pagos de prueba temporalmente no disponibles.';return;}
+  if(state.status==='active_test'){
+   billingStatus.textContent='Pago de prueba confirmado por Stripe. Membresía de prueba vigente hasta '+new Date(state.premiumUntil).toLocaleDateString('es')+'. Tu plan real no se modificó.';
+   billingButton.hidden=true;
+  }else{
+   billingButton.hidden=false;billingButton.disabled=false;
+   billingStatus.textContent=returnState==='cancel'?'Pago cancelado. No se realizó ningún cargo.':returnState==='success'?'El pago de prueba aún no está confirmado. Recarga para comprobarlo.':'Disponible para probar con una tarjeta de prueba de Stripe.';
+  }
+  if(returnState==='cancel'||state.status==='active_test')history.replaceState(null,'',location.pathname+'?manage=1');
+ }catch{if(revision===planRevision){billingButton.hidden=false;billingButton.disabled=false;billingStatus.textContent='No se pudo verificar Stripe. Intenta nuevamente.';}}
+}
+billingButton.addEventListener('click',async()=>{
+ if(billingButton.disabled||!currentUser)return;
+ billingButton.disabled=true;billingStatus.textContent='Abriendo Stripe…';
+ try{
+  const result=await billingRequest('/api/create-checkout-session','POST');
+  const url=new URL(result.url);
+  if(url.origin!=='https://checkout.stripe.com')throw Error('invalid_checkout');
+  location.assign(url.href);
+ }catch(e){billingStatus.textContent=e.message==='stripe_test_subscription_exists'?'Ya existe una suscripción de prueba. Recarga para comprobar su estado.':'No se pudo iniciar el pago de prueba. Intenta nuevamente.';billingButton.disabled=false;}
+});
 function hidePlan(){planRevision++;planCard.hidden=true;options.hidden=false;overview.hidden=false;}
 async function showPlan(premium){
  const revision=++planRevision;
@@ -27,6 +65,7 @@ async function showPlan(premium){
  indicator.dataset.on=String(!premium);label.textContent=premium?'Publicidad desactivada':'Publicidad incluida';
  detail.textContent=premium?'Tu membresía excluye los anuncios de NÉVIX.':'La publicidad comercial está pendiente de conexión.';
  if(premium)return;
+ void showTestBilling(revision);
  try{
   const response=await fetch('https://nevix-catalog-api.onrender.com/api/private/ad-settings',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error('Unavailable');
