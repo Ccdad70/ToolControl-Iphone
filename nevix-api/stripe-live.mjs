@@ -160,10 +160,10 @@ export function createLiveBilling({origin,authConfig,authorize,send,env=process.
    const u=await user(req),ready=await checkReady();
    if(!ready.key||!ready.database){send(res,200,{available:false,checkoutAvailable:false,portalAvailable:false});return;}
    const row=await rowFor(u.id);
-   if(!row?.stripe_customer_id){send(res,200,{available:true,checkoutAvailable:ready.checkoutAvailable,portalAvailable:false,hasSubscription:false,premiumUntil:null});return;}
+   if(!row?.stripe_customer_id){send(res,200,{available:true,checkoutAvailable:ready.checkoutAvailable,portalAvailable:false,linked:false,hasSubscription:false,premiumUntil:null});return;}
    const s=await stripe();
    const state=await locked(u.id,(r,_update,token)=>sync(s,u.id,r,token));
-   send(res,200,{...state,available:true,checkoutAvailable:ready.checkoutAvailable&&!state.hasSubscription,portalAvailable:ready.portal});
+   send(res,200,{...state,available:true,linked:true,checkoutAvailable:ready.checkoutAvailable&&!state.hasSubscription,portalAvailable:ready.portal});
   }catch(e){fail(res,e,'status');}
  }
  async function checkout(req,res){
