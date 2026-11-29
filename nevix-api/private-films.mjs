@@ -101,7 +101,14 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    throw error;
   }
  }
- function adPolicy(enabled){return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],providerReady:false,approvedIds:approvedAdIds,commercialAdsActive:false};}
+ // VAST tag is public advertising inventory, not an account credential.
+ const hilltopTag=(()=>{try{const u=new URL(string(process.env.NEVIX_HILLTOP_VAST_TAG));return u.protocol==='https:'&&u.hostname==='expensive-pollution.com'&&!u.username&&!u.password&&!u.port?u.href:'';}catch{return '';}})();
+ const hilltopApproved=string(process.env.NEVIX_HILLTOP_SITE_APPROVED)==='true';
+ function adPolicy(enabled){
+  const providerReady=Boolean(hilltopTag&&hilltopApproved);
+  const commercialAdsActive=Boolean(enabled&&providerReady&&approvedAdIds.length);
+  return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],provider:'HilltopAds',providerConfigured:Boolean(hilltopTag),providerReady,approvedIds:approvedAdIds,commercialAdsActive,adTagUrl:commercialAdsActive?hilltopTag:null};
+ }
  const auth=(req,key)=>safeSame(string(req.headers[key==='admin'?'x-nevix-admin-key':'x-nevix-access-code']),key==='admin'?admin:family);
  const reply=(res,code,data)=>send(res,code,data);
  async function body(req,maxBytes=8192){
