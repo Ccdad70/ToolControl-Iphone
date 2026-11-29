@@ -294,7 +294,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    else console.log('NÉVIX automatic MP4 job restarted after server deploy');
   }
  }
- async function handle(req,res,url){
+ async function handle(req,res,url,{verifiedOwnerRead=false}={}){
   try{
    if(url.pathname==='/api/private/ad-settings'){
     if(!configured)return reply(res,503,{error:'settings_unavailable'});
@@ -330,7 +330,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    }
    if(url.pathname==='/api/private/dubbing/status'){
     if(req.method!=='GET')return reply(res,405,{error:'method_not_allowed'});
-    if(!auth(req,'family')&&!auth(req,'admin'))return reply(res,401,{error:'access_denied'});
+    if(!verifiedOwnerRead&&!auth(req,'family')&&!auth(req,'admin'))return reply(res,401,{error:'access_denied'});
     return reply(res,200,await dubbing.status(string(url.searchParams.get('id'))));
    }
    if(url.pathname==='/api/private/dubbing/start'){
@@ -372,7 +372,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    }
    if(url.pathname==='/api/private/catalog'){
     if(req.method!=='GET')return reply(res,405,{error:'method_not_allowed'});
-    if(!auth(req,'family')&&!auth(req,'admin'))return reply(res,401,{error:'access_denied',message:'Introduce tu código de acceso familiar.'});
+    if(!verifiedOwnerRead&&!auth(req,'family')&&!auth(req,'admin'))return reply(res,401,{error:'access_denied',message:'Introduce tu código de acceso familiar.'});
     const rows=await catalogSnapshot();
     const movies=rows.filter(x=>x.status==='ready'&&OUTPUT_MP4.test(x.key)).map(sanitizedCatalog);
     console.log('NÉVIX family catalog: available='+movies.length+' pending='+rows.filter(x=>x.status!=='ready'&&x.status!=='backup').length+' indexed=true');
@@ -380,7 +380,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    }
    if(url.pathname==='/api/private/stream'){
     if(req.method!=='GET')return reply(res,405,{error:'method_not_allowed'});
-    if(!auth(req,'family')&&!auth(req,'admin'))return reply(res,401,{error:'access_denied'});
+    if(!verifiedOwnerRead&&!auth(req,'family')&&!auth(req,'admin'))return reply(res,401,{error:'access_denied'});
     const id=string(url.searchParams.get('id')),rows=await catalogSnapshot();
     const item=rows.find(x=>x.id===id&&x.status==='ready'&&OUTPUT_MP4.test(x.key));
     if(!item)return reply(res,404,{error:'not_available'});
@@ -388,7 +388,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
     return reply(res,200,{url:'https://nevix-catalog-api.onrender.com'+proxy.path,expiresIn:proxy.expiresIn,
      fallbackPath:proxy.path,fallbackExpiresIn:proxy.expiresIn,preferProxy:true,standardMp4:true,type:'video/mp4'});
    }
-   if(!auth(req,'admin'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
+   if(!auth(req,'admin')&&!(verifiedOwnerRead&&req.method==='GET'&&url.pathname==='/api/private/admin/catalog'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
    if(url.pathname==='/api/private/remux/start'&&req.method==='POST'){
     if(!uploadReady)return reply(res,503,{error:'r2_not_ready',message:'Cloudflare R2 no está listo para reparar el video.'});
     const arg=await body(req),rows=await sync(true);
