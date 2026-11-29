@@ -1,0 +1,14 @@
+{
+  "project": "NEVIX-TV",
+  "supabaseUrl": "https://phifevfjzjbnmhjtdeeq.supabase.co",
+  "siteUrl": "https://nevix-tv-personal.onrender.com",
+  "accountPage": "https://nevix-tv-personal.onrender.com/account-preview.html",
+  "authProvider": "Supabase Auth",
+  "publicRegistrationEnabled": true,
+  "emailConfirmationRequired": true,
+  "profileTable": "nevix_profiles",
+  "entitlementTable": "nevix_entitlements",
+  "status": "registration_release_pending_live_email_verification",
+  "publishableKey": "sb_publishable_tjnVeEBV7a1faHXBPXlfgQ_8oSc6WXI",
+  "sdkVersion": "2.119.2"
+}
