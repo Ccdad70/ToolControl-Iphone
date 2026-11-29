@@ -190,6 +190,13 @@ const server=http.createServer(async(req,res)=>{
   if(access===200||access===403){send(res,200,{administrator:access===200});return;}
   send(res,access,{error:'role_verification_unavailable'});return;
  }
+ // Both registered subscription tiers share the same explicitly published library.
+ if(url.pathname.startsWith('/api/subscriber/')){
+  if(req.method!=='GET'||!['/api/subscriber/catalog','/api/subscriber/stream','/api/subscriber/dubbing/status'].includes(url.pathname)){send(res,404,{error:'not_found'});return;}
+  const access=await authorizeCatalogue(req.headers.authorization,nevixAuthConfig);
+  if(access!==200){send(res,access,{error:'subscriber_access_required'});return;}
+  await privateFilms.handle(req,res,url,{verifiedSubscriber:true});return;
+ }
  if(url.pathname.startsWith('/api/private/')){
   // Preserve signed media and already-authorized family viewers. All administrative operations require the verified owner as well as the existing server key.
   const publicRead=req.method==='GET'&&['/api/private/status','/api/private/netflix-settings','/api/private/ad-settings'].includes(url.pathname);
