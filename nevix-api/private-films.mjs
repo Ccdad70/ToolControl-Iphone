@@ -96,7 +96,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
    if(typeof value.enabled!=='boolean')throw Error('invalid_ad_setting');
    return value.enabled;
   }catch(error){
-   if(error?.name==='NoSuchKey'||error?.name==='NotFound'||error?.$metadata?.httpStatusCode===404)return false;
+   if(error?.name==='NoSuchKey'||error?.name==='NotFound'||error?.$metadata?.httpStatusCode===404)return true;
    throw error;
   }
  }
