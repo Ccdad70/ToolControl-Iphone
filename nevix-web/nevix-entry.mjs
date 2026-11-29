@@ -28,13 +28,14 @@ async function start(){
   if(error||!data.session){toAccount();throw Error('Sesión no disponible');}
   const headers=new Headers(options.headers);headers.set('Authorization','Bearer '+data.session.access_token);
   const response=await fetch(target,{...options,headers});
-  if(response.status===401){toAccount();}
+  if(response.status===401){await sb.auth.signOut({scope:'local'});toAccount();}
   return response;
  };
  sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')toAccount();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verify().catch(()=>{location.reload();});});
  const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=login1';
  await new Promise((resolve,reject)=>{player.onload=resolve;player.onerror=()=>reject(Error('No se pudo cargar el catálogo'));document.body.append(player);});
+ if(window.nevixCatalogueStarted!==true)throw Error('No se pudo inicializar el catálogo');
  document.documentElement.dataset.nevixReady='true';
  document.querySelector('#nevix-entry').hidden=true;
 }
