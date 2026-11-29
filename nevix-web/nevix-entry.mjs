@@ -1,0 +1,41 @@
+import { connectNevix } from './nevix-session.mjs';
+const status=document.querySelector('#nevix-entry-message');
+const toAccount=()=>location.replace('./account-preview.html');
+async function start(){
+ const hash=new URLSearchParams(location.hash.slice(1));
+ if(hash.has('access_token')||hash.has('error')||new URLSearchParams(location.search).has('code')){
+  location.replace('./account-preview.html'+location.search+location.hash);return;
+ }
+ const {sb}=await connectNevix();
+ async function verify(){
+  const {data,error}=await sb.auth.getSession();
+  if(error)throw error;
+  if(!data.session){toAccount();return false;}
+  const user=await sb.auth.getUser();
+  if(user.error){if([401,403].includes(user.error.status)){toAccount();return false;}throw user.error;}
+  if(!user.data.user?.email_confirmed_at){toAccount();return false;}
+  const profile=await sb.from('nevix_profiles').select('user_id').eq('user_id',user.data.user.id).maybeSingle();
+  if(profile.error)throw profile.error;
+  if(!profile.data){toAccount();return false;}
+  return true;
+ }
+ if(!await verify())return;
+ // Only the NEVIX catalogue API receives the subscriber access token.
+ window.nevixCatalogFetch=async(url,options={})=>{
+  const target=new URL(url,location.href);
+  if(target.origin!=='https://nevix-catalog-api.onrender.com'||!/^\/api\/(?:movies|series|movie\/[0-9]+)$/.test(target.pathname))throw Error('Ruta no autorizada');
+  const {data,error}=await sb.auth.getSession();
+  if(error||!data.session){toAccount();throw Error('Sesión no disponible');}
+  const headers=new Headers(options.headers);headers.set('Authorization','Bearer '+data.session.access_token);
+  const response=await fetch(target,{...options,headers});
+  if(response.status===401){toAccount();}
+  return response;
+ };
+ sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')toAccount();});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verify().catch(()=>{location.reload();});});
+ const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=login1';
+ await new Promise((resolve,reject)=>{player.onload=resolve;player.onerror=()=>reject(Error('No se pudo cargar el catálogo'));document.body.append(player);});
+ document.documentElement.dataset.nevixReady='true';
+ document.querySelector('#nevix-entry').hidden=true;
+}
+start().catch(()=>{status.textContent='No se pudo verificar tu sesión. Comprueba tu conexión y vuelve a intentarlo.';document.querySelector('#nevix-entry-retry').hidden=false;});
