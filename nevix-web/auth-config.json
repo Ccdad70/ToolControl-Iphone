@@ -1,0 +1,12 @@
+{
+  "project": "NEVIX-TV",
+  "supabaseUrl": "https://phifevfjzjbnmhjtdeeq.supabase.co",
+  "siteUrl": "https://nevix-tv-personal.onrender.com",
+  "accountPage": "https://nevix-tv-personal.onrender.com/account-preview.html",
+  "authProvider": "Supabase Auth",
+  "publicRegistrationEnabled": false,
+  "emailConfirmationRequired": true,
+  "profileTable": "nevix_profiles",
+  "entitlementTable": "nevix_entitlements",
+  "status": "requires_auth_dashboard_configuration_and_integration_tests"
+}
