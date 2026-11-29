@@ -105,6 +105,11 @@ html.nevix-theater-lock,body.nevix-theater-lock{overflow:hidden!important;oversc
 /* Estado de conexión únicamente para películas privadas; sin botones técnicos. */
 #player-root .player-shell:has(.player-video) .player-status.nevix-private-status{display:block!important;font-size:12px;text-align:center;padding:10px 15px;color:#cbd8f4;background:#12172a;min-height:30px}
 #player-root .player-shell.nevix-video-ready .player-status.nevix-private-status{display:none!important}
+#player-root .player-shell:not(.nevix-expanded):not(:fullscreen){position:relative}
+#player-root .nevix-ima-overlay{position:absolute;z-index:50;background:#000;overflow:hidden}
+#player-root .nevix-ima-overlay[hidden],#player-root .nevix-ima-prompt[hidden]{display:none!important}
+#player-root .nevix-ima-host{position:absolute;inset:0;width:100%;height:100%}
+#player-root .nevix-ima-prompt{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);background:#a41032;color:white;border:0;border-radius:10px;padding:14px 20px;max-width:90%}
 </style>
 <style id="nevix-cinema-v3">
 /* NÉVIX CINEMA — capa visual responsive; no altera motores de reproducción */
@@ -454,6 +459,6 @@ footer{color:#a88d94;border-color:#48121f}
 <div id="player-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>Para usar NÉVIX TV debes activar JavaScript.</noscript>
-<script type="module" src="./nevix-entry.mjs?v=shared-auto1"></script>
+<script type="module" src="./nevix-entry.mjs?v=hilltop-ima1"></script>
 </body>
 </html>
