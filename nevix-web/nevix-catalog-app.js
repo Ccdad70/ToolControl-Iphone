@@ -1270,7 +1270,8 @@ try{const v=JSON.parse(localStorage.getItem(YOUTUBE_PROOF_KEY)||'{}');if(v&&type
 function isVerifiedLive(it,now=Date.now()){
  return Boolean(it&&it.kind==='live'&&it.browserPlayable===true&&it.verifiedPlayback===true&&Number.isFinite(it.testedAt)&&it.testedAt<=now&&now-it.testedAt<LIVE_PROOF_TTL);
 }
-function youtubeCandidates(){return [...DOCUMENTARY_EMBEDS,...OFFICIAL_EMBEDS,...LATAM_OFFICIAL_EMBEDS].filter(it=>it.kind==='live'&&it.embedType==='youtube'&&/^[\w-]{11}$/.test(it.videoId||''));}
+const USER_SUBMITTED_YOUTUBE_EMBEDS=[{"id":"user-live-fewzjxj7m0c","title":"YouTube en vivo · FEWZjXJ7M0c","short":"YouTube en vivo · FEWZjXJ7M0c","kind":"live","category":"🌍 Internacionales","countryCode":"int","genre":"TV en vivo","embedType":"youtube","videoId":"FEWZjXJ7M0c","url":"https://www.youtube.com/watch?v=FEWZjXJ7M0c","source":"Enlace proporcionado por el usuario; emisor no verificado","direct":true,"image":"https://i.ytimg.com/vi/FEWZjXJ7M0c/hqdefault.jpg"}];
+function youtubeCandidates(){return [...USER_SUBMITTED_YOUTUBE_EMBEDS,...DOCUMENTARY_EMBEDS,...OFFICIAL_EMBEDS,...LATAM_OFFICIAL_EMBEDS].filter(it=>it.kind==='live'&&it.embedType==='youtube'&&/^[\w-]{11}$/.test(it.videoId||''));}
 function verifiedYoutubeItems(){return youtubeCandidates().map(it=>{const p=youtubeProof[it.id];return {...it,browserPlayable:p?.videoId===it.videoId,verifiedPlayback:p?.videoId===it.videoId,testedAt:p?.testedAt};}).filter(it=>isVerifiedLive(it));}
 function persistYoutubeProof(){try{localStorage.setItem(YOUTUBE_PROOF_KEY,JSON.stringify(youtubeProof));}catch(_){}}
 function invalidateLive(id){if(!id)return;delete youtubeProof[id];persistYoutubeProof();state.worldChannels=state.worldChannels.filter(x=>x.id!==id);store();}
