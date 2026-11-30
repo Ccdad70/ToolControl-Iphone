@@ -157,7 +157,7 @@ function display(next){
 }
 async function loadAccount(){
  const {data,error}=await sb.auth.getUser();
- if(error||!data.user){currentUser=null;display('login');say(config.publicRegistrationEnabled?'Inicia sesión o crea una cuenta.':'Registro no habilitado.');return;}
+ if(error||!data.user){currentUser=null;const requestedMode=new URLSearchParams(location.search).get('mode');display(requestedMode==='signup'&&config.publicRegistrationEnabled?'signup':'login');say(config.publicRegistrationEnabled?'Inicia sesión o crea una cuenta.':'Registro no habilitado.');return;}
  currentUser=data.user;
  if(recovery){display('recovery');say('Elige una nueva contraseña.');return;}
  if(!currentUser.email_confirmed_at){await sb.auth.signOut({scope:'local'});currentUser=null;display('login');say('Confirma tu correo antes de completar tu cuenta.');return;}
