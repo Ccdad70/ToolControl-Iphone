@@ -1,5 +1,6 @@
 import { connectNevix } from './nevix-session.mjs';
 const status=document.querySelector('#nevix-entry-message');
+const entryScreen=document.querySelector('#nevix-entry');
 const toAccount=()=>location.replace('./account-preview.html');
 async function start(){
  const stripeReturn=new URLSearchParams(location.search);
@@ -17,7 +18,7 @@ async function start(){
  async function verify(){
   const {data,error}=await sb.auth.getSession();
   if(error)throw error;
-  if(!data.session){toAccount();return false;}
+  if(!data.session){if(document.documentElement.dataset.nevixReady==='true'){toAccount();}else{entryScreen.dataset.state='welcome';status.textContent='Tu entretenimiento comienza aquí.';}return false;}
   const user=await sb.auth.getUser();
   if(user.error){if([401,403].includes(user.error.status)){toAccount();return false;}throw user.error;}
   if(!user.data.user?.email_confirmed_at){toAccount();return false;}
@@ -62,4 +63,4 @@ async function start(){
  document.documentElement.dataset.nevixReady='true';
  document.querySelector('#nevix-entry').hidden=true;
 }
-start().catch(()=>{status.textContent='No se pudo verificar tu sesión. Comprueba tu conexión y vuelve a intentarlo.';document.querySelector('#nevix-entry-retry').hidden=false;});
+start().catch(()=>{entryScreen.dataset.state='error';status.textContent='No se pudo verificar tu sesión. Comprueba tu conexión y vuelve a intentarlo.';document.querySelector('#nevix-entry-retry').hidden=false;});
