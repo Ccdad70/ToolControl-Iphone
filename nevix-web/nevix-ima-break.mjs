@@ -62,7 +62,7 @@ export function createImaBreakPlayer(video){
  function request(){
   const br=active;
   if(!br||br.requested||!initialized||disposed)return;
-  if(video.paused||video.ended||!video.isConnected){finish('not-playing');return;}
+  if((video.paused&&!br.preRoll)||video.ended||!video.isConnected){finish('not-playing');return;}
   br.requested=true;prompt.hidden=true;dimensions();
   try{
    loader=new ima.AdsLoader(display);
@@ -75,7 +75,7 @@ export function createImaBreakPlayer(video){
      manager.addEventListener(ima.AdErrorEvent.Type.AD_ERROR,()=>{if(active===br)finish('ad-error');});
      manager.addEventListener(types.CONTENT_PAUSE_REQUESTED,()=>{
       if(active!==br)return;
-      br.pausedByAd=!video.paused;video.pause();
+      br.pausedByAd=br.pausedByAd||!video.paused;video.pause();
      });
      manager.addEventListener(types.CONTENT_RESUME_REQUESTED,()=>{if(active===br)finish('complete');});
      manager.addEventListener(types.ALL_ADS_COMPLETED,()=>{if(active===br)finish('complete');});
@@ -106,11 +106,11 @@ export function createImaBreakPlayer(video){
  window.addEventListener('resize',dimensions);
  return {
   prepare,
-  async run(tag){
-   if(disposed||active||video.paused||video.ended||typeof tag!=='string'||!tag.startsWith('https://'))return 'not-eligible';
-   if(!await prepare()||disposed||video.paused||video.ended)return 'sdk-unavailable';
+  async run(tag,{preRoll=false}={}){
+   if(disposed||active||(!preRoll&&video.paused)||video.ended||typeof tag!=='string'||!tag.startsWith('https://'))return 'not-eligible';
+   if(!await prepare()||disposed||(!preRoll&&video.paused)||video.ended)return 'sdk-unavailable';
    return new Promise(resolve=>{
-    active={tag,resolve,requested:false,pausedByAd:false,started:false,timer:setTimeout(()=>finish('no-fill'),15000)};
+    active={tag,resolve,preRoll,requested:false,pausedByAd:preRoll,started:false,timer:setTimeout(()=>finish('no-fill'),15000)};
     dimensions();overlay.hidden=false;
     if(initialized)request();else prompt.hidden=false;
    });
