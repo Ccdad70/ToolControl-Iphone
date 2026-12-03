@@ -4,6 +4,7 @@ import { authorizeCatalogue } from './catalog-auth.mjs';
 import { createTestBilling } from './stripe-test.mjs';
 import { createLiveBilling } from './stripe-live.mjs';
 import { authorizeAdministrator } from './admin-auth.mjs';
+import { listNevixMembers } from './admin-members.mjs';
 let nevixAuthConfig=null;
 try{nevixAuthConfig=JSON.parse(readFileSync(new URL('../nevix-web/auth-config.json',import.meta.url),'utf8'));}catch{console.error('NÉVIX account configuration unavailable');}
 import { createPrivateFilmService } from './private-films.mjs';
@@ -198,6 +199,14 @@ const server=http.createServer(async(req,res)=>{
   if(access===200||access===403){send(res,200,{administrator:access===200});return;}
   send(res,access,{error:'role_verification_unavailable'});return;
  }
+ if(url.pathname==='/api/admin/members'){
+  if(req.method!=='GET'){send(res,405,{error:'method_not_allowed'});return;}
+  const access=await authorizeAdministrator(req.headers.authorization,nevixAuthConfig);
+  if(access!==200){send(res,access,{error:'administrator_required'});return;}
+  try{const data=await listNevixMembers(nevixAuthConfig);console.log('NÉVIX MEMBERS directory_ok count='+data.items.length);send(res,200,data);}
+  catch{console.warn('NÉVIX MEMBERS directory_unavailable');send(res,503,{error:'directory_unavailable',message:'No se pudo consultar el directorio de usuarios.'});}
+  return;
+ }
  // Both registered subscription tiers share the same explicitly published library.
  if(url.pathname.startsWith('/api/subscriber/')){
   if(req.method!=='GET'||!['/api/subscriber/catalog','/api/subscriber/stream','/api/subscriber/dubbing/status'].includes(url.pathname)){send(res,404,{error:'not_found'});return;}
@@ -209,7 +218,7 @@ const server=http.createServer(async(req,res)=>{
   // Preserve signed media and already-authorized family viewers. All administrative operations require the verified owner as well as the existing server key.
   const publicRead=req.method==='GET'&&['/api/private/status','/api/private/netflix-settings','/api/private/ad-settings'].includes(url.pathname);
   const familyRead=req.method==='GET'&&['/api/private/catalog','/api/private/stream','/api/private/dubbing/status'].includes(url.pathname)&&!req.headers['x-nevix-admin-key'];
-  const ownerRead=req.method==='GET'&&['/api/private/catalog','/api/private/stream','/api/private/dubbing/status','/api/private/admin/catalog'].includes(url.pathname)&&Boolean(req.headers.authorization);
+  const ownerRead=req.method==='GET'&&['/api/private/catalog','/api/private/stream','/api/private/dubbing/status','/api/private/admin/catalog','/api/private/admin/rights'].includes(url.pathname)&&Boolean(req.headers.authorization);
   let verifiedOwnerRead=false;
   if(ownerRead){
    const access=await authorizeAdministrator(req.headers.authorization,nevixAuthConfig);
