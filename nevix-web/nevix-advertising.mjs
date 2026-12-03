@@ -3,11 +3,15 @@ import {createImaBreakPlayer} from './nevix-ima-break.mjs?v=1';
 const API='https://nevix-catalog-api.onrender.com/api/private/ad-settings';
 export function createNevixAdvertising(sb){
  const clock=createAdClock({intervalSeconds:1500});
+ const testMode=window.nevixIsAdministrator===true&&new URLSearchParams(location.search).get('adtest')==='1';
+ const testTag='https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&cust_params=sample_ct%3Dlinear&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator=';
+ let testAttempted=false;
  let policy=null,premium=null,video=null,source='',lastPosition=null,cleanup=()=>{},busy=false,revision=0,refreshing=null;
  let note='',adapter=null,breakSerial=0,breakRunning=false;
  const canAdvertise=()=>Boolean(video?.isConnected&&policy?.enabled===true&&policy?.providerReady===true&&policy?.commercialAdsActive===true&&premium===false&&policy.approvedIds.includes(source)&&typeof policy.adTagUrl==='string'&&policy.adTagUrl.startsWith('https://expensive-pollution.com/'));
  function stopAdapter(resume){breakSerial++;breakRunning=false;try{adapter?.cancel(resume);adapter?.destroy();}catch(_){}adapter=null;clock.finishBreak();clock.suspend();}
- function syncAdapter(){if(!canAdvertise()){if(adapter)stopAdapter(true);return;}if(!adapter){try{adapter=createImaBreakPlayer(video);void adapter.prepare();}catch(_){adapter=null;}}}
+ const canTest=()=>Boolean(testMode&&video?.isConnected);
+ function syncAdapter(){if(!(testMode?canTest():canAdvertise())){if(adapter)stopAdapter(true);return;}if(!adapter){try{adapter=createImaBreakPlayer(video);void adapter.prepare();}catch(_){adapter=null;}}}
  function renderAdmin(){
   const input=document.getElementById('nevix-ad-switch'),status=document.getElementById('nevix-ad-state');
   if(!input||!status)return;
@@ -71,6 +75,13 @@ export function createNevixAdvertising(sb){
   lastPosition=pos;
   if(breakRunning)return;
   syncAdapter();
+  if(testMode){
+   if(!testAttempted&&canTest()&&adapter&&!video.paused&&!video.ended&&!video.seeking&&video.readyState>=3&&moved){
+    testAttempted=true;const serial=++breakSerial;breakRunning=true;
+    Promise.resolve(adapter.run(testTag)).then(result=>{if(serial!==breakSerial)return;const status=document.getElementById('player-status');if(status)status.textContent=result==='complete'?'Prueba de anuncio completada (sin monetización).':'Prueba de anuncio: '+result+'; la película continúa.';}).catch(()=>{}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;lastPosition=video?.currentTime??null;});
+   }
+   return;
+  }
   const eligible=canAdvertise();
   if(clock.sample({now:performance.now(),playing:moved&&!video.paused&&!video.ended,eligible,premium:premium===true,source,seeking:video.seeking,buffering:video.readyState<3})){
    const serial=++breakSerial;breakRunning=true;
