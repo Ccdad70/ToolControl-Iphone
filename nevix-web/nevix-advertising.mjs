@@ -1,5 +1,5 @@
 import {createAdClock} from './ad-clock.mjs';
-import {createImaBreakPlayer} from './nevix-ima-break.mjs?v=adtest2';
+import {createImaBreakPlayer} from './nevix-ima-break.mjs?v=adtest7';
 const API='https://nevix-catalog-api.onrender.com/api/private/ad-settings';
 export function createNevixAdvertising(sb){
  const clock=createAdClock({intervalSeconds:1500});
