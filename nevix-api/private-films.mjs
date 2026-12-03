@@ -90,6 +90,21 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
  }
  // Advertising preference is isolated from all movie files and other settings.
  const approvedAdIds=[...new Set(string(process.env.NEVIX_AD_APPROVED_IDS).split(',').map(x=>x.trim()).filter(x=>/^priv-[a-f0-9]{24}$/.test(x)))];
+ const RIGHTS_KEY='nevix-meta/ad-rights-v1.json';
+ async function readRights(){
+  try{const r=await client.send(new GetObjectCommand({Bucket:bucket,Key:RIGHTS_KEY}));
+   const rows=JSON.parse(await r.Body.transformToString());if(!rows||typeof rows!=='object'||Array.isArray(rows))throw Error('invalid_rights_register');return {rows,etag:r.ETag};
+  }catch(e){if(e?.name==='NoSuchKey'||e?.name==='NotFound'||e?.$metadata?.httpStatusCode===404)return {rows:{},etag:null};throw e;}
+ }
+ function rightsActive(row){return row?.status==='approved'&&row.scope==='worldwide'&&row.confirmed===true&&Boolean(row.source)&&(!row.expiresAt||Date.parse(row.expiresAt)>Date.now());}
+ function eligibleRights(rows){return [...new Set([...approvedAdIds.filter(id=>!Object.hasOwn(rows,id)),...Object.entries(rows).filter(([id,row])=>/^priv-[a-f0-9]{24}$/.test(id)&&rightsActive(row)).map(([id])=>id)])];}
+ let rightsWriteQueue=Promise.resolve();
+ async function saveRights(id,row){
+  const task=rightsWriteQueue.then(async()=>{const {rows,etag}=await readRights();rows[id]=row;
+   await client.send(new PutObjectCommand({Bucket:bucket,Key:RIGHTS_KEY,ContentType:'application/json',Body:JSON.stringify(rows),...(etag?{IfMatch:etag}:{IfNoneMatch:'*'})}));
+  });rightsWriteQueue=task.catch(()=>{});return task;
+ }
+ async function currentAdPolicy(enabled){const {rows}=await readRights();return adPolicy(enabled,eligibleRights(rows));}
  async function adPreference(){
   try{
    const response=await client.send(new GetObjectCommand({Bucket:bucket,Key:AD_SETTINGS_KEY}));
@@ -107,13 +122,13 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
  // Google is an optional production VAST fallback, never a public demo tag.
  const googleTag=(()=>{try{const u=new URL(string(process.env.NEVIX_GOOGLE_VAST_TAG));const iu=u.searchParams.get('iu')||'';return u.protocol==='https:'&&u.hostname==='pubads.g.doubleclick.net'&&u.pathname==='/gampad/ads'&&!u.username&&!u.password&&!u.port&&/^\/[0-9]+\/.+/.test(iu)&&!iu.includes('/external/')&&!iu.startsWith('/21775744923/')&&['vast','xml_vast2','xml_vast3','xml_vast4'].includes(u.searchParams.get('output'))?u.href:'';}catch{return '';}})();
  const googleApproved=string(process.env.NEVIX_GOOGLE_SITE_APPROVED)==='true';
- function adPolicy(enabled){
+ function adPolicy(enabled,eligibleIds=[]){
   const adProviders=[];
   if(hilltopTag&&hilltopApproved)adProviders.push({name:'HilltopAds',url:hilltopTag});
   if(googleTag&&googleApproved)adProviders.push({name:'Google',url:googleTag});
   const providerReady=adProviders.length>0;
-  const commercialAdsActive=Boolean(enabled&&providerReady&&approvedAdIds.length);
-  return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],provider:adProviders.map(p=>p.name).join(', ')||'HilltopAds',providerConfigured:Boolean(hilltopTag||googleTag),providerReady,approvedIds:approvedAdIds,commercialAdsActive,adTagUrl:commercialAdsActive?adProviders[0].url:null,adProviders:commercialAdsActive?adProviders:[],googleConfigured:Boolean(googleTag),googleApproved};
+  const commercialAdsActive=Boolean(enabled&&providerReady&&eligibleIds.length);
+  return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],provider:adProviders.map(p=>p.name).join(', ')||'HilltopAds',providerConfigured:Boolean(hilltopTag||googleTag),providerReady,approvedIds:eligibleIds,commercialAdsActive,adTagUrl:commercialAdsActive?adProviders[0].url:null,adProviders:commercialAdsActive?adProviders:[],googleConfigured:Boolean(googleTag),googleApproved};
  }
  // Record only aggregate ad readiness, never inventory identifiers or ad URLs.
  let lastAdReadiness='';
@@ -122,7 +137,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
   if(summary!==lastAdReadiness){lastAdReadiness=summary;console.log('NEVIX ADS READINESS '+summary);}
   return policy;
  }
- if(configured)void adPreference().then(enabled=>logAdReadiness(adPolicy(enabled))).catch(()=>console.warn('NEVIX ADS READINESS settings_unavailable'));
+ if(configured)void adPreference().then(currentAdPolicy).then(logAdReadiness).catch(()=>console.warn('NEVIX ADS READINESS settings_unavailable'));
  const auth=(req,key)=>safeSame(string(req.headers[key==='admin'?'x-nevix-admin-key':'x-nevix-access-code']),key==='admin'?admin:family);
  const reply=(res,code,data)=>send(res,code,data);
  async function body(req,maxBytes=8192){
@@ -334,13 +349,13 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
   try{
    if(url.pathname==='/api/private/ad-settings'){
     if(!configured)return reply(res,503,{error:'settings_unavailable'});
-    if(req.method==='GET')return reply(res,200,logAdReadiness(adPolicy(await adPreference())));
+    if(req.method==='GET')return reply(res,200,logAdReadiness(await currentAdPolicy(await adPreference())));
     if(req.method==='POST'){
      if(!auth(req,'admin'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
      const data=await body(req);
      if(typeof data.enabled!=='boolean')return reply(res,400,{error:'invalid_enabled'});
      await client.send(new PutObjectCommand({Bucket:bucket,Key:AD_SETTINGS_KEY,ContentType:'application/json',Body:JSON.stringify({enabled:data.enabled,version:1,updatedAt:new Date().toISOString()})}));
-     return reply(res,200,{ok:true,...adPolicy(data.enabled)});
+     return reply(res,200,{ok:true,...await currentAdPolicy(data.enabled)});
     }
     return reply(res,405,{error:'method_not_allowed'});
    }
@@ -439,7 +454,22 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
     return reply(res,200,{url:'https://nevix-catalog-api.onrender.com'+proxy.path,expiresIn:proxy.expiresIn,
      fallbackPath:proxy.path,fallbackExpiresIn:proxy.expiresIn,preferProxy:true,standardMp4:true,type:'video/mp4'});
    }
+   if(url.pathname==='/api/private/admin/rights'&&req.method==='GET'){
+    if(!verifiedOwnerRead)return reply(res,403,{error:'administrator_required'});
+    const [{rows},catalog]=await Promise.all([readRights(),catalogSnapshot()]);
+    const items=catalog.filter(x=>x.status!=='backup').map(x=>{const row=rows[x.id]||null;return {id:x.id,title:x.title||'Sin título',year:x.year||'',record:row,eligible:row?rightsActive(row):approvedAdIds.includes(x.id),legacyApproved:!row&&approvedAdIds.includes(x.id)};});
+    return reply(res,200,{items});
+   }
    if(!auth(req,'admin')&&!(verifiedOwnerRead&&req.method==='GET'&&url.pathname==='/api/private/admin/catalog'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
+   if(url.pathname==='/api/private/admin/rights'&&req.method==='POST'){
+    const arg=await body(req),id=string(arg.id),status=string(arg.status),scope=string(arg.scope),source=string(arg.source),holder=string(arg.holder),license=string(arg.license),notes=string(arg.notes),expiresAt=string(arg.expiresAt);
+    if(!/^priv-[a-f0-9]{24}$/.test(id)||!['pending','restricted','approved'].includes(status)||!['worldwide','limited','unknown'].includes(scope)||source.length>600||holder.length>180||license.length>180||notes.length>1000||expiresAt&&(!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)||!Number.isFinite(Date.parse(expiresAt))))return reply(res,400,{error:'invalid_rights_record'});
+    let sourceOK=false;try{const u=new URL(source);sourceOK=u.protocol==='https:'&&!u.username&&!u.password;}catch{}
+    if(status==='approved'&&(!sourceOK||!holder||!license||arg.confirmed!==true||scope!=='worldwide'||(expiresAt&&Date.parse(expiresAt)<=Date.now())))return reply(res,400,{error:'rights_evidence_required',message:'Para habilitar anuncios registra evidencia HTTPS, titular, licencia AVOD mundial, vigencia y confirmación.'});
+    const catalog=await catalogSnapshot();if(!catalog.some(x=>x.id===id&&x.status!=='backup'))return reply(res,404,{error:'not_available'});
+    const record={status,scope,source,holder,license,notes,expiresAt:expiresAt||null,confirmed:status==='approved'&&arg.confirmed===true,updatedAt:new Date().toISOString()};
+    await saveRights(id,record);return reply(res,200,{ok:true,record,eligible:rightsActive(record)});
+   }
    if(url.pathname==='/api/private/admin/publish'&&req.method==='POST'){
     const arg=await body(req),id=string(arg.id);
     if(!/^priv-[a-f0-9]{24}$/.test(id)||typeof arg.published!=='boolean')return reply(res,400,{error:'invalid_publication'});
