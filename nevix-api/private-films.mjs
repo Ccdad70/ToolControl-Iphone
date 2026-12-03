@@ -104,10 +104,16 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
  // VAST tag is public advertising inventory, not an account credential.
  const hilltopTag=(()=>{try{const u=new URL(string(process.env.NEVIX_HILLTOP_VAST_TAG));return u.protocol==='https:'&&u.hostname==='expensive-pollution.com'&&!u.username&&!u.password&&!u.port?u.href:'';}catch{return '';}})();
  const hilltopApproved=string(process.env.NEVIX_HILLTOP_SITE_APPROVED)==='true';
+ // Google is an optional production VAST fallback, never a public demo tag.
+ const googleTag=(()=>{try{const u=new URL(string(process.env.NEVIX_GOOGLE_VAST_TAG));const iu=u.searchParams.get('iu')||'';return u.protocol==='https:'&&u.hostname==='pubads.g.doubleclick.net'&&u.pathname==='/gampad/ads'&&!u.username&&!u.password&&!u.port&&/^\/[0-9]+\/.+/.test(iu)&&!iu.includes('/external/')&&!iu.startsWith('/21775744923/')&&['vast','xml_vast2','xml_vast3','xml_vast4'].includes(u.searchParams.get('output'))?u.href:'';}catch{return '';}})();
+ const googleApproved=string(process.env.NEVIX_GOOGLE_SITE_APPROVED)==='true';
  function adPolicy(enabled){
-  const providerReady=Boolean(hilltopTag&&hilltopApproved);
+  const adProviders=[];
+  if(hilltopTag&&hilltopApproved)adProviders.push({name:'HilltopAds',url:hilltopTag});
+  if(googleTag&&googleApproved)adProviders.push({name:'Google',url:googleTag});
+  const providerReady=adProviders.length>0;
   const commercialAdsActive=Boolean(enabled&&providerReady&&approvedAdIds.length);
-  return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],provider:'HilltopAds',providerConfigured:Boolean(hilltopTag),providerReady,approvedIds:approvedAdIds,commercialAdsActive,adTagUrl:commercialAdsActive?hilltopTag:null};
+  return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],provider:adProviders.map(p=>p.name).join(', ')||'HilltopAds',providerConfigured:Boolean(hilltopTag||googleTag),providerReady,approvedIds:approvedAdIds,commercialAdsActive,adTagUrl:commercialAdsActive?adProviders[0].url:null,adProviders:commercialAdsActive?adProviders:[],googleConfigured:Boolean(googleTag),googleApproved};
  }
  const auth=(req,key)=>safeSame(string(req.headers[key==='admin'?'x-nevix-admin-key':'x-nevix-access-code']),key==='admin'?admin:family);
  const reply=(res,code,data)=>send(res,code,data);
