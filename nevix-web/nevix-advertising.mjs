@@ -9,7 +9,8 @@ export function createNevixAdvertising(sb){
  const testMode=new URLSearchParams(location.search).get('adtest')==='1'||savedTest;
  const demoAllowed=admin||testMode;
  let manualTest=false;
- const testTag='https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&cust_params=sample_ct%3Dlinear&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator=';
+ const testTags=[{"name":"Video estándar","url":"https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&cust_params=sample_ct%3Dlinear&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator="},{"name":"Video que se puede omitir","url":"https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_preroll_skippable&sz=640x480&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator="},{"name":"Video VAST con redirección","url":"https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&cust_params=sample_ct%3Dredirectlinear&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator="}];
+ let demoRequestIndex=0;
  let testAttempted=false;
  let policy=null,premium=null,video=null,source='',lastPosition=null,cleanup=()=>{},busy=false,revision=0,refreshing=null;
  let note='',adapter=null,breakSerial=0,breakRunning=false;
@@ -81,8 +82,10 @@ export function createNevixAdvertising(sb){
    if(!adapter){testAttempted=false;manualTest=false;demoElapsed=0;if(report)report.textContent='No se pudo inicializar el reproductor de anuncios.';return;}
    const serial=++breakSerial;breakRunning=true;
    element.pause();if(button)button.disabled=true;if(demoCountdown)demoCountdown.textContent='Anuncio de prueba en curso…';
-   if(report)report.textContent='Solicitando anuncio de prueba. Si aparece Continuar con publicidad, presiónalo.';
-   Promise.resolve(adapter.run(testTag+Date.now(),{preRoll:true})).then(result=>{if(serial!==breakSerial)return;if(report)report.textContent=result==='complete'?'Anuncio de prueba finalizado. No genera ingresos.':'El anuncio no se reprodujo: '+result+'. La película continúa.';}).catch(()=>{if(serial===breakSerial&&report)report.textContent='Error al solicitar el anuncio de prueba.';}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;demoElapsed=0;lastPosition=element.currentTime;if(button)button.disabled=false;testAttempted=false;manualTest=false;if(element.isConnected&&element.paused&&!element.ended)element.play().catch(()=>{});});
+   const sampleIndex=demoRequestIndex++%testTags.length,sample=testTags[sampleIndex];
+   const sampleLabel='Prueba '+(sampleIndex+1)+'/'+testTags.length+' — '+sample.name;
+   if(report)report.textContent=sampleLabel+': solicitando anuncio. Si aparece Continuar con publicidad, presiónalo.';
+   Promise.resolve(adapter.run(sample.url+Date.now(),{preRoll:true})).then(result=>{if(serial!==breakSerial)return;if(report)report.textContent=sampleLabel+(result==='complete'?': finalizada (sin ingresos).':': '+result+'. La película continúa.');}).catch(()=>{if(serial===breakSerial&&report)report.textContent=sampleLabel+': error al solicitar el anuncio.';}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;demoElapsed=0;lastPosition=element.currentTime;if(button)button.disabled=false;testAttempted=false;manualTest=false;if(element.isConnected&&element.paused&&!element.ended)element.play().catch(()=>{});});
   };
   const guard=()=>{if(breakRunning&&(autoDemo||manualTest))element.pause();};
   runDemo=startTest;
