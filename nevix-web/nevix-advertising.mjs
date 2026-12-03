@@ -1,9 +1,10 @@
 import {createAdClock} from './ad-clock.mjs';
-import {createImaBreakPlayer} from './nevix-ima-break.mjs?v=1';
+import {createImaBreakPlayer} from './nevix-ima-break.mjs?v=adtest2';
 const API='https://nevix-catalog-api.onrender.com/api/private/ad-settings';
 export function createNevixAdvertising(sb){
  const clock=createAdClock({intervalSeconds:1500});
- const testMode=window.nevixIsAdministrator===true&&new URLSearchParams(location.search).get('adtest')==='1';
+ const testMode=window.nevixIsAdministrator===true&&(new URLSearchParams(location.search).get('adtest')==='1'||sessionStorage.getItem('nevix-adtest')==='1');
+ if(testMode)sessionStorage.removeItem('nevix-adtest');
  const testTag='https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&cust_params=sample_ct%3Dlinear&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator=';
  let testAttempted=false;
  let policy=null,premium=null,video=null,source='',lastPosition=null,cleanup=()=>{},busy=false,revision=0,refreshing=null;
@@ -67,7 +68,15 @@ export function createNevixAdvertising(sb){
   const interrupt=()=>{lastPosition=element.currentTime;clock.suspend();};
   const events=['pause','waiting','stalled','seeking','seeked','ended','emptied','error','ratechange'];
   events.forEach(e=>element.addEventListener(e,interrupt));
-  cleanup=()=>events.forEach(e=>element.removeEventListener(e,interrupt));syncAdapter();
+  const startTest=()=>{
+   if(!testMode||testAttempted||!canTest()||!adapter)return;
+   testAttempted=true;const serial=++breakSerial;breakRunning=true;
+   element.pause();const status=document.getElementById('player-status');
+   if(status)status.textContent='Cargando anuncio de prueba…';
+   Promise.resolve(adapter.run(testTag,{preRoll:true})).then(result=>{if(serial!==breakSerial)return;if(status)status.textContent=result==='complete'?'Prueba de anuncio completada (sin monetización).':'Prueba de anuncio: '+result+'; la película continúa.';}).catch(()=>{}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;lastPosition=element.currentTime;if(element.isConnected&&element.paused&&!element.ended)element.play().catch(()=>{});});
+  };
+  if(testMode)element.addEventListener('playing',startTest);
+  cleanup=()=>{events.forEach(e=>element.removeEventListener(e,interrupt));element.removeEventListener('playing',startTest);};syncAdapter();
  }
  function tick(){
   if(!video||!video.isConnected){detach();return;}
@@ -75,13 +84,7 @@ export function createNevixAdvertising(sb){
   lastPosition=pos;
   if(breakRunning)return;
   syncAdapter();
-  if(testMode){
-   if(!testAttempted&&canTest()&&adapter&&!video.paused&&!video.ended&&!video.seeking&&video.readyState>=3&&moved){
-    testAttempted=true;const serial=++breakSerial;breakRunning=true;
-    Promise.resolve(adapter.run(testTag)).then(result=>{if(serial!==breakSerial)return;const status=document.getElementById('player-status');if(status)status.textContent=result==='complete'?'Prueba de anuncio completada (sin monetización).':'Prueba de anuncio: '+result+'; la película continúa.';}).catch(()=>{}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;lastPosition=video?.currentTime??null;});
-   }
-   return;
-  }
+  if(testMode)return;
   const eligible=canAdvertise();
   if(clock.sample({now:performance.now(),playing:moved&&!video.paused&&!video.ended,eligible,premium:premium===true,source,seeking:video.seeking,buffering:video.readyState<3})){
    const serial=++breakSerial;breakRunning=true;
