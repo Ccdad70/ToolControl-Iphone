@@ -115,6 +115,14 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
   const commercialAdsActive=Boolean(enabled&&providerReady&&approvedAdIds.length);
   return {enabled,scope:'global',intervalSeconds:1500,durationSeconds:[15,30],provider:adProviders.map(p=>p.name).join(', ')||'HilltopAds',providerConfigured:Boolean(hilltopTag||googleTag),providerReady,approvedIds:approvedAdIds,commercialAdsActive,adTagUrl:commercialAdsActive?adProviders[0].url:null,adProviders:commercialAdsActive?adProviders:[],googleConfigured:Boolean(googleTag),googleApproved};
  }
+ // Record only aggregate ad readiness, never inventory identifiers or ad URLs.
+ let lastAdReadiness='';
+ function logAdReadiness(policy){
+  const summary=JSON.stringify({enabled:policy.enabled,providerReady:policy.providerReady,commercialAdsActive:policy.commercialAdsActive,approvedCount:policy.approvedIds.length,hilltopApproved,hilltopConfigured:Boolean(hilltopTag),googleApproved,googleConfigured:Boolean(googleTag)});
+  if(summary!==lastAdReadiness){lastAdReadiness=summary;console.log('NEVIX ADS READINESS '+summary);}
+  return policy;
+ }
+ if(configured)void adPreference().then(enabled=>logAdReadiness(adPolicy(enabled))).catch(()=>console.warn('NEVIX ADS READINESS settings_unavailable'));
  const auth=(req,key)=>safeSame(string(req.headers[key==='admin'?'x-nevix-admin-key':'x-nevix-access-code']),key==='admin'?admin:family);
  const reply=(res,code,data)=>send(res,code,data);
  async function body(req,maxBytes=8192){
@@ -326,7 +334,7 @@ export function createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin
   try{
    if(url.pathname==='/api/private/ad-settings'){
     if(!configured)return reply(res,503,{error:'settings_unavailable'});
-    if(req.method==='GET')return reply(res,200,adPolicy(await adPreference()));
+    if(req.method==='GET')return reply(res,200,logAdReadiness(adPolicy(await adPreference())));
     if(req.method==='POST'){
      if(!auth(req,'admin'))return reply(res,401,{error:'admin_access_denied',message:'Código de administración incorrecto.'});
      const data=await body(req);
