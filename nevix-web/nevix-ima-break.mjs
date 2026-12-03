@@ -38,7 +38,7 @@ export function createImaBreakPlayer(video){
   try{if(br.onError)loader?.removeEventListener(ima.AdErrorEvent.Type.AD_ERROR,br.onError);if(br.onLoaded)loader?.removeEventListener(ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED,br.onLoaded);if(br.requested)loader?.contentComplete();}catch(_){}
   prompt.hidden=true;overlay.hidden=true;
   if(resume&&br.pausedByAd&&!disposed&&video.isConnected&&!video.ended)video.play().catch(()=>{});
-  br.resolve(result);
+  br.resolve(br.details?{result,started:br.started}:result);
  }
  function initialize(){
   if(initialized||disposed||!display)return initialized;
@@ -110,11 +110,11 @@ export function createImaBreakPlayer(video){
  window.addEventListener('resize',dimensions);
  return {
   prepare,
-  async run(tag,{preRoll=false}={}){
+  async run(tag,{preRoll=false,details=false}={}){
    if(disposed||active||(!preRoll&&video.paused)||video.ended||typeof tag!=='string'||!tag.startsWith('https://'))return 'not-eligible';
    if(!await prepare()||disposed||(!preRoll&&video.paused)||video.ended)return 'sdk-unavailable';
    return new Promise(resolve=>{
-    active={tag,resolve,preRoll,context:{},requested:false,pausedByAd:preRoll,started:false,timer:setTimeout(()=>finish('Se requiere tocar Continuar con publicidad'),30000)};
+    active={tag,resolve,preRoll,details,context:{},requested:false,pausedByAd:preRoll,started:false,timer:setTimeout(()=>finish('Se requiere tocar Continuar con publicidad'),30000)};
     dimensions();overlay.hidden=false;
     if(initialized)request();else prompt.hidden=false;
    });
