@@ -34,7 +34,8 @@ export function createImaBreakPlayer(video){
   const br=active;if(!br)return;
   active=null;clearTimeout(br.timer);
   try{manager?.destroy();}catch(_){}manager=null;
-  try{loader?.destroy();}catch(_){}loader=null;
+  // Keep one AdsLoader per player; clear the completed request before reuse.
+  try{if(br.onError)loader?.removeEventListener(ima.AdErrorEvent.Type.AD_ERROR,br.onError);if(br.onLoaded)loader?.removeEventListener(ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED,br.onLoaded);if(br.requested)loader?.contentComplete();}catch(_){}
   prompt.hidden=true;overlay.hidden=true;
   if(resume&&br.pausedByAd&&!disposed&&video.isConnected&&!video.ended)video.play().catch(()=>{});
   br.resolve(result);
@@ -54,31 +55,32 @@ export function createImaBreakPlayer(video){
   if(preparing)return preparing;
   preparing=loadSdk().then(value=>{
    if(disposed)return false;
-   ima=value;display=new ima.AdDisplayContainer(adHost);
+   ima=value;display=new ima.AdDisplayContainer(adHost);loader=new ima.AdsLoader(display);
    return true;
   }).catch(()=>false).finally(()=>{preparing=null;});
   return preparing;
  }
+ function describeError(event){try{const e=event.getError();return 'IMA '+e.getErrorCode()+': '+e.getMessage();}catch(_){return 'IMA: error sin código';}}
  function request(){
   const br=active;
   if(!br||br.requested||!initialized||disposed)return;
   if((video.paused&&!br.preRoll)||video.ended||!video.isConnected){finish('not-playing');return;}
-  br.requested=true;prompt.hidden=true;dimensions();
+  br.requested=true;clearTimeout(br.timer);br.timer=setTimeout(()=>finish('Tiempo de espera de respuesta del anuncio'),30000);prompt.hidden=true;dimensions();
   try{
-   loader=new ima.AdsLoader(display);
-   loader.addEventListener(ima.AdErrorEvent.Type.AD_ERROR,()=>{if(active===br)finish('no-fill');});
-   loader.addEventListener(ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED,event=>{
-    if(active!==br||disposed)return;
+   if(!loader)loader=new ima.AdsLoader(display);
+   br.onError=event=>{if(active===br&&event.getUserRequestContext?.()===br.context)finish(describeError(event));};
+   br.onLoaded=event=>{
+    if(active!==br||disposed||event.getUserRequestContext?.()!==br.context)return;
     try{
      manager=event.getAdsManager(video);
      const types=ima.AdEvent.Type;
-     manager.addEventListener(ima.AdErrorEvent.Type.AD_ERROR,()=>{if(active===br)finish('ad-error');});
+     manager.addEventListener(ima.AdErrorEvent.Type.AD_ERROR,event=>{if(active===br)finish(describeError(event));});
      manager.addEventListener(types.CONTENT_PAUSE_REQUESTED,()=>{
       if(active!==br)return;
       br.pausedByAd=br.pausedByAd||!video.paused;video.pause();
      });
-     manager.addEventListener(types.CONTENT_RESUME_REQUESTED,()=>{if(active===br)finish('complete');});
-     manager.addEventListener(types.ALL_ADS_COMPLETED,()=>{if(active===br)finish('complete');});
+     manager.addEventListener(types.CONTENT_RESUME_REQUESTED,()=>{if(active===br)finish(br.started?'complete':'El anuncio no llegó a comenzar');});
+     manager.addEventListener(types.ALL_ADS_COMPLETED,()=>{if(active===br)finish(br.started?'complete':'El anuncio no llegó a comenzar');});
      manager.addEventListener(types.STARTED,()=>{
       if(active!==br)return;
       br.started=true;
@@ -89,15 +91,17 @@ export function createImaBreakPlayer(video){
      });
      const size=dimensions();
      manager.init(size.width,size.height,ima.ViewMode.NORMAL);if(active===br)manager.start();
-    }catch(_){finish('ad-error');}
-   });
+    }catch(e){finish('IMA: '+String(e?.message||e));}
+   };
+   loader.addEventListener(ima.AdErrorEvent.Type.AD_ERROR,br.onError);
+   loader.addEventListener(ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED,br.onLoaded);
    const size=dimensions(),req=new ima.AdsRequest();
    req.adTagUrl=br.tag;
    req.linearAdSlotWidth=size.width;req.linearAdSlotHeight=size.height;
    req.nonLinearAdSlotWidth=size.width;req.nonLinearAdSlotHeight=Math.min(90,size.height);
    req.setAdWillAutoPlay(true);req.setAdWillPlayMuted(Boolean(video.muted));
-   loader.requestAds(req);
-  }catch(_){finish('ad-error');}
+   loader.requestAds(req,br.context);
+  }catch(e){finish('IMA: '+String(e?.message||e));}
  }
  shell.addEventListener('pointerdown',armGesture,true);
  shell.addEventListener('keydown',armGesture,true);
@@ -110,7 +114,7 @@ export function createImaBreakPlayer(video){
    if(disposed||active||(!preRoll&&video.paused)||video.ended||typeof tag!=='string'||!tag.startsWith('https://'))return 'not-eligible';
    if(!await prepare()||disposed||(!preRoll&&video.paused)||video.ended)return 'sdk-unavailable';
    return new Promise(resolve=>{
-    active={tag,resolve,preRoll,requested:false,pausedByAd:preRoll,started:false,timer:setTimeout(()=>finish('no-fill'),15000)};
+    active={tag,resolve,preRoll,context:{},requested:false,pausedByAd:preRoll,started:false,timer:setTimeout(()=>finish('Se requiere tocar Continuar con publicidad'),30000)};
     dimensions();overlay.hidden=false;
     if(initialized)request();else prompt.hidden=false;
    });
@@ -120,6 +124,7 @@ export function createImaBreakPlayer(video){
    disposed=true;finish('cancelled',false);
    shell.removeEventListener('pointerdown',armGesture,true);shell.removeEventListener('keydown',armGesture,true);
    prompt.removeEventListener('click',armGesture);observer?.disconnect();window.removeEventListener('resize',dimensions);
+   try{loader?.destroy();}catch(_){}loader=null;
    try{display?.destroy();}catch(_){}display=null;overlay.remove();
   }
  };
