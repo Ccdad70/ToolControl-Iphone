@@ -1,4 +1,5 @@
 import { connectNevix } from './nevix-session.mjs';
+if(new URLSearchParams(location.search).get('adtest')==='1'){try{sessionStorage.setItem('nevix-adtest','1');}catch(_){}}
 const status=document.querySelector('#nevix-entry-message');
 const entryScreen=document.querySelector('#nevix-entry');
 const toAccount=()=>location.replace('./account-preview.html');
@@ -56,7 +57,7 @@ async function start(){
  sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')toAccount();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verify().catch(()=>{location.reload();});});
  // Advertising initialization must never prevent ordinary playback.
- try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=hilltop-ima1');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
+ try{const {createNevixAdvertising}=await import('./nevix-advertising.mjs?v=adtest2');window.nevixAdvertising=createNevixAdvertising(sb);}catch(_){window.nevixAdvertising=null;}
  const player=document.createElement('script');player.src='./nevix-catalog-app.js?v=live-link6';
  await new Promise((resolve,reject)=>{player.onload=resolve;player.onerror=()=>reject(Error('No se pudo cargar el catálogo'));document.body.append(player);});
  if(window.nevixCatalogueStarted!==true)throw Error('No se pudo inicializar el catálogo');
