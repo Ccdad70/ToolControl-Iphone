@@ -5,6 +5,14 @@ export function createNevixAdvertising(sb){
  const clock=createAdClock({intervalSeconds:1500});
  let policy=null,premium=null,video=null,source='',lastPosition=null,cleanup=()=>{},busy=false,revision=0,refreshing=null;
  let note='',adapter=null,breakSerial=0,breakRunning=false;
+ let diagnostic=null,lastAdResult='Sin solicitudes en esta reproducción';
+ function renderPlaybackDiagnostic(){
+  if(!diagnostic)return;
+  const remaining=Math.max(0,Math.ceil(1500-clock.snapshot().elapsedSeconds));
+  const time=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
+  const reason=!policy?'Configuración no disponible':!policy.enabled?'Publicidad desactivada':premium===null?'Plan sin verificar':premium===true?'Plan Premium: sin anuncios':!policy.providerReady?'Proveedor no habilitado':!policy.approvedIds.includes(source)?'Película sin autorización de monetización registrada':!policy.commercialAdsActive||!commercialTags().length?'Sin proveedor comercial disponible':breakRunning?'Pausa publicitaria en curso':'Plan Free · próxima pausa en '+time;
+  diagnostic.textContent='Publicidad comercial: '+reason+' | '+lastAdResult;
+ }
  const canAdvertise=()=>Boolean(video?.isConnected&&policy?.enabled===true&&policy?.providerReady===true&&policy?.commercialAdsActive===true&&premium===false&&policy.approvedIds.includes(source)&&commercialTags().length>0);
  function stopAdapter(resume){breakSerial++;breakRunning=false;try{adapter?.cancel(resume);adapter?.destroy();}catch(_){}adapter=null;clock.finishBreak();clock.suspend();}
  function commercialTags(){
@@ -60,20 +68,22 @@ export function createNevixAdvertising(sb){
   refreshing=Promise.allSettled([loadPolicy(),loadPlan()]).finally(()=>{refreshing=null;});
   return refreshing;
  }
- function detach(){stopAdapter(false);cleanup();cleanup=()=>{};video=null;source='';lastPosition=null;clock.suspend();}
+ function detach(){stopAdapter(false);cleanup();cleanup=()=>{};diagnostic?.remove();diagnostic=null;lastAdResult='Sin solicitudes en esta reproducción';video=null;source='';lastPosition=null;clock.suspend();}
  function attach(element,id){
   detach();if(!element||typeof id!=='string'||!/^priv-[a-f0-9]{24}$/.test(id))return;
   video=element;source=id;lastPosition=element.currentTime;
   const interrupt=()=>{lastPosition=element.currentTime;clock.suspend();};
   const events=['pause','waiting','stalled','seeking','seeked','ended','emptied','error','ratechange'];
   events.forEach(e=>element.addEventListener(e,interrupt));
-  cleanup=()=>events.forEach(e=>element.removeEventListener(e,interrupt));syncAdapter();
+  cleanup=()=>events.forEach(e=>element.removeEventListener(e,interrupt));
+  if(window.nevixIsAdministrator===true){const shell=element.closest('.player-shell');if(shell){diagnostic=document.createElement('div');diagnostic.style.cssText='font-size:12px;color:#b9d4e8;background:#101827;padding:8px 12px;flex-shrink:0';shell.querySelector('.player-top')?.after(diagnostic);}}
+  syncAdapter();renderPlaybackDiagnostic();
  }
  function tick(){
   if(!video||!video.isConnected){detach();return;}
   const pos=Number(video.currentTime),delta=pos-lastPosition,moved=Number.isFinite(pos)&&Number.isFinite(lastPosition)&&delta>0&&delta<=5*Math.max(1,video.playbackRate);
   lastPosition=pos;
-  if(breakRunning)return;
+  if(breakRunning){renderPlaybackDiagnostic();return;}
   syncAdapter();
   const eligible=canAdvertise();
   if(clock.sample({now:performance.now(),playing:moved&&!video.paused&&!video.ended,eligible,premium:premium===true,source,seeking:video.seeking,buffering:video.readyState<2})){
@@ -82,12 +92,17 @@ export function createNevixAdvertising(sb){
     // Only fall back if no ad actually began; never request extra impressions after playback.
     for(const tag of commercialTags()){
      if(serial!==breakSerial||!canAdvertise()||!video||video.paused||video.ended||!adapter)return;
+     lastAdResult='Solicitando anuncio comercial de '+tag.name;renderPlaybackDiagnostic();
      const result=await adapter.run(tag.url,{details:true});
+     if(serial!==breakSerial)return;
+     const code=typeof result==='string'?result:result?.result;
+     lastAdResult=tag.name+': '+(result?.started?'anuncio iniciado; ': 'sin inicio; ')+(code||'sin resultado');renderPlaybackDiagnostic();
      if(result?.started||result?.result==='complete'||result?.result==='cancelled')return;
     }
    };
-   Promise.resolve(playBreak()).catch(()=>{}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;clock.finishBreak();lastPosition=video?.currentTime??null;});
+   Promise.resolve(playBreak()).catch(()=>{if(serial===breakSerial)lastAdResult='Error interno en la solicitud publicitaria';}).finally(()=>{if(serial!==breakSerial)return;breakRunning=false;clock.finishBreak();lastPosition=video?.currentTime??null;renderPlaybackDiagnostic();});
   }
+  renderPlaybackDiagnostic();
  }
  async function save(enabled){
   if(busy||window.nevixIsAdministrator!==true)return;
