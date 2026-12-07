@@ -86,8 +86,8 @@ function filterPrivateMovies(items, q){
 const esc=escapeHTML;
 const DEMO_IMAGES={};const DEMO_MEDIA={};
 const DB='nevix-personal-v1.0'; // Conserva datos V1.0 del usuario
-const ICONS={inicio:'⌂',live:'▣',movie:'▤',series:'▦',favorites:'♡',search:'⌕',admin:'⚙'};
-const NAMES={inicio:'Inicio',live:'TV en vivo',movie:'Películas',series:'Series',favorites:'Mi lista',search:'Buscar',admin:'Panel privado'};
+const ICONS={inicio:'⌂',live:'▣',movie:'▤',series:'▦',favorites:'♡',apps:'▦',search:'⌕',admin:'⚙'};
+const NAMES={inicio:'Inicio',live:'TV en vivo',movie:'Películas',series:'Series',favorites:'Mi lista',apps:'Apps',search:'Buscar',admin:'Panel privado'};
 const nevixAdmin=window.nevixIsAdministrator===true;
 if(!nevixAdmin)delete NAMES.admin;
 const SAMPLES=[];
@@ -1369,7 +1369,7 @@ function seriesOnce(items){const seen=new Set();return items.filter(it=>{let k=i
 function rail(title,items,route){if(!items.length)return '';return `<section class="catalog-rail" aria-label="${esc(title)}"><div class="section-head"><h2>${esc(title)}</h2><button class="link-button" data-action="nav" data-view="${route}">Ver todo ›</button></div><div class="horizontal-grid">${items.map(it=>card(it)).join('')}</div></section>`;}
 function empty(label,addButton=true){return `<div class="empty-state"><div class="empty-icon">◈</div><h3>${esc(label)}</h3><p>Agrega enlaces de tu propia biblioteca o fuentes de streaming autorizadas desde el panel privado.</p>${addButton&&nevixAdmin?'<button class="btn btn-primary" data-action="nav" data-view="admin">⚙ Abrir panel privado</button>':''}</div>`;}
 function navHTML(){return Object.entries(NAMES).map(([key,name])=>`<button class="nav-button ${state.view===key?'active':''}" data-action="nav" data-view="${key}" aria-current="${state.view===key?'page':'false'}"><span class="nav-icon">${ICONS[key]}</span><span>${name}</span></button>`).join('');}
-function mobileNavHTML(){const tabs=[['inicio','Inicio','⌂'],['live','TV','▣'],['movie','Películas','▤'],['series','Series','▦'],['favorites','Mi lista','♡']];return tabs.map(([key,label,icon])=>`<button class="bottom-tab ${state.view===key?'active':''}" data-action="nav" data-view="${key}" aria-label="${label}" aria-current="${state.view===key?'page':'false'}"><span class="bottom-icon" aria-hidden="true">${icon}</span><span>${label}</span></button>`).join('');}
+function mobileNavHTML(){const tabs=[['inicio','Inicio','⌂'],['live','TV','▣'],['movie','Películas','▤'],['series','Series','▦'],['favorites','Mi lista','♡'],['apps','Apps','▦']];return tabs.map(([key,label,icon])=>`<button class="bottom-tab ${state.view===key?'active':''}" data-action="nav" data-view="${key}" aria-label="${label}" aria-current="${state.view===key?'page':'false'}"><span class="bottom-icon" aria-hidden="true">${icon}</span><span>${label}</span></button>`).join('');}
 function homePreviewSource(){
  const playable=allItems().filter(it=>it.kind==='live'&&it.browserPlayable===true&&!isRemovedVeChannel(it)&&typeof it.url==='string'&&/^https:\/\//i.test(it.url));
  const approved=verifiedYoutubeItems();
@@ -1416,6 +1416,22 @@ function mountHomePreview(){
   video.src=item.url;video.play().catch(()=>{});
  }else homePreviewFailure('Tu navegador no admite la vista previa de este canal.');
 }
+function externalAppsHTML(){
+ return `<section class="catalog-rail" aria-label="Aplicaciones externas">
+ <div class="section-head"><h2>Más entretenimiento</h2></div>
+ <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 20px">
+ <a class="cinema-cat" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir YouTube en su plataforma oficial (nueva pestaña)" style="background:linear-gradient(135deg,#a80016,#270409);border-color:#f34b56;min-height:116px;gap:8px">
+ <svg width="44" height="34" viewBox="0 0 44 34" aria-hidden="true"><rect x="1" y="3" width="42" height="28" rx="8" fill="#ff0033"/><path d="M18 10v14l12-7z" fill="#fff"/></svg><strong>YouTube</strong><span style="font-size:12px">Videos y transmisiones en vivo ↗</span></a>
+ <a class="cinema-cat" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir Spotify en su plataforma oficial (nueva pestaña)" style="background:linear-gradient(135deg,#075c37,#071b13);border-color:#2a9c60;min-height:116px;gap:8px">
+ <svg width="44" height="34" viewBox="0 0 44 34" aria-hidden="true"><circle cx="22" cy="17" r="16" fill="#1ed760"/><path d="M11 13q12-5 23 2M13 18q10-4 19 2M15 23q8-3 15 1" fill="none" stroke="#071b13" stroke-width="2.5" stroke-linecap="round"/></svg><strong>Spotify</strong><span style="font-size:12px">Música y podcasts ↗</span></a>
+ </div><p class="text-muted">Se abren en su plataforma oficial. Puedes usar tu propia cuenta y volver a NÉVIX TV cuando quieras.</p></section>`;
+}
+function renderApps(){return '<div class="cinema-below"><h1>Aplicaciones</h1>'+externalAppsHTML()+'</div>';}
+function ensureAppsTopTab(){
+ const nav=document.querySelector('.cinema-nav');
+ if(!nav||nav.querySelector('[data-view="apps"]'))return;
+ const tab=document.createElement('button');tab.type='button';tab.className='cinema-tab';tab.dataset.action='nav';tab.dataset.view='apps';tab.textContent='▦ Apps';nav.append(tab);
+}
 function renderHome(){
  const items=allItems(),movies=movieCatalogItems(),series=seriesOnce([...seriesCatalogItems(),...items.filter(it=>it.kind==='series'&&!it.watchmode)]);
  const live=items.filter(it=>it.kind==='live'&&(it.browserPlayable===true||it.embedType==='youtube')&&!isRemovedVeChannel(it));
@@ -1437,6 +1453,7 @@ function renderHome(){
  +'<div class="cinema-country-head">Acceso por país</div><div class="cinema-countries">'+countries+'</div>'
  +'</div>'
  +'<div class="cinema-below">'
+ +externalAppsHTML()
  +(liveCards?'<section class="catalog-rail"><div class="section-head"><h2>Canales en vivo</h2><button class="link-button" data-action="nav" data-view="live">Ver todos ›</button></div><div class="cinema-channel-grid">'+liveCards+'</div></section>':'')
  +rail('Últimos estrenos',movies.filter(it=>it.section==='recent').slice(0,16),'movie')
  +rail('Ranking · Más populares',movies.filter(it=>it.section==='popular').slice(0,16),'movie')
@@ -2802,8 +2819,8 @@ async function privateRemuxR2Admin(){
  }finally{if(button)button.disabled=false;}
 }
 
-function render({focusSearch=false}={}){stopVisibleYoutubeCheck();els.nav.innerHTML=navHTML();const bottom=$('#mobile-bottom-nav');if(bottom)bottom.innerHTML=mobileNavHTML();if(els.crumb)els.crumb.innerHTML=`NÉVIX TV <span>/</span> ${esc(NAMES[state.view])}`;
- const content={inicio:renderHome,live:renderLive,movie:()=>renderCatalog('movie'),series:()=>renderCatalog('series'),favorites:renderFavorites,search:renderSearch,admin:renderAdmin}[state.view];stopHomePreview();els.main.innerHTML=content?content():renderHome();try{window.nevixAdvertising?.renderAdmin();}catch(_){}document.querySelectorAll('.cinema-tab').forEach(btn=>{const active=btn.dataset.view===state.view;btn.classList.toggle('active',active);btn.setAttribute('aria-current',active?'page':'false');});if(state.view==='inicio'&&homePreviewActive)mountHomePreview();if(focusSearch)$('#global-search')?.focus();}
+function render({focusSearch=false}={}){ensureAppsTopTab();stopVisibleYoutubeCheck();els.nav.innerHTML=navHTML();const bottom=$('#mobile-bottom-nav');if(bottom)bottom.innerHTML=mobileNavHTML();if(els.crumb)els.crumb.innerHTML=`NÉVIX TV <span>/</span> ${esc(NAMES[state.view])}`;
+ const content={inicio:renderHome,live:renderLive,movie:()=>renderCatalog('movie'),series:()=>renderCatalog('series'),favorites:renderFavorites,apps:renderApps,search:renderSearch,admin:renderAdmin}[state.view];stopHomePreview();els.main.innerHTML=content?content():renderHome();try{window.nevixAdvertising?.renderAdmin();}catch(_){}document.querySelectorAll('.cinema-tab').forEach(btn=>{const active=btn.dataset.view===state.view;btn.classList.toggle('active',active);btn.setAttribute('aria-current',active?'page':'false');});if(state.view==='inicio'&&homePreviewActive)mountHomePreview();if(focusSearch)$('#global-search')?.focus();}
 function go(view){if(view!=='inicio'){homePreviewActive=false;stopHomePreview();}if(view==='netflix'||view==='free')view='movie';if(!NAMES[view])view='inicio';state.view=view;state.category='Todos';state.search='';$('#sidebar').classList.remove('open');location.hash=view;render({focusSearch:view==='search'});if(view==='admin'&&nevixAdmin)void loadOwnerInventory();if(view==='movie')void loadPrivateMovies();if(view==='live')loadCountry('ve');if(view==='movie'&&!state.movieAttempted)loadWatchmodeCatalog();if(view==='series'&&!state.seriesAttempted)loadWatchmodeSeries();window.scrollTo({top:0,behavior:'instant'});}
 function openDetail(id){const it=itemById(id);if(!it)return toast('No encontramos este contenido.');state.selected=it.id;const relevant=it.kind==='series'&&!it.watchmode?allItems().filter(x=>x.kind==='series'&&(x.seriesName||x.title)===(it.seriesName||it.title)).sort((a,b)=>(a.season-b.season)||(a.episode-b.episode)):[];
  els.modal.innerHTML=`<div class="detail-modal-root" role="presentation"><div class="detail-modal" role="dialog" aria-modal="true" aria-label="${esc(displayTitle(it))}"><button class="close-x" data-action="close-detail" aria-label="Cerrar">×</button><div class="detail-art">${artwork(it)}</div><div class="detail-body"><span class="eyebrow">${it.kind==='live'?'TELEVISIÓN':it.kind==='series'?'SERIE':'PELÍCULA / VIDEO'} ${it.sample?'· DEMOSTRACIÓN':''}</span><h1>${esc(displayTitle(it))}</h1><p class="text-muted">${esc(it.category)} ${it.year?'· '+esc(it.year):''} ${it.kind==='series'?`· ${relevant.length} episodio(s)`:''}</p><p>${esc(it.description||'Contenido agregado a tu biblioteca.')}</p><div class="actions">${it.official?`<a class="btn btn-primary" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">↗ Reproductor oficial</a>`:`<button class="btn btn-primary" data-action="play" data-id="${esc(it.id)}">▶ ${state.progress[it.id]?.time>1?'Continuar':'Reproducir'}</button>`}<button class="btn" data-action="favorite" data-id="${esc(it.id)}">${state.favorites.includes(it.id)?'♥ En mi lista':'♡ Añadir a mi lista'}</button></div>${relevant.length?`<div class="section-head"><h2>Episodios</h2></div><div class="episode-list">${relevant.map(ep=>`<button class="episode-item" data-action="play" data-id="${esc(ep.id)}"><span>▶ <b>T${ep.season||1} · E${ep.episode||1}</b> — ${esc(ep.title)}</span><small>Ver episodio</small></button>`).join('')}</div>`:''}<p class="hint" style="margin-top:22px">Fuente: ${esc(it.source)}${it.sample?' · Clip original de prueba':''}</p></div></div></div>`;
