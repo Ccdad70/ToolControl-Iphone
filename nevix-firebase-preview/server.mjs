@@ -4,7 +4,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { handler } from './http-app.mjs';
 const emulator=process.env.NEVIX_FIREBASE_MODE!=='authorized-test';
-const projectId=emulator?'demo-nevix-preview':'nevix-tv';
+const projectId=emulator?'demo-nevix-preview':'nevix-tv-ea0af';
 const port=Number(process.env.PORT||8787);
 const origin=process.env.NEVIX_FIREBASE_ORIGIN||`http://127.0.0.1:${port}`;
 if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid listen port');
