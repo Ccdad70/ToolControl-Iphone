@@ -36,11 +36,11 @@ Prueba manual completa: crear cuenta nueva, comprobar que no guarda datos sin ve
 
 ## Modo de ensayo autorizado (no habilitado)
 
-El código tiene una modalidad `NEVIX_FIREBASE_MODE=authorized-test` que exige origen HTTPS, proyecto exacto `nevix-tv`, secreto `NEVIX_FIREBASE_SERVICE_ACCOUNT_JSON`, configuración web pública `NEVIX_FIREBASE_WEB_CONFIG` y una lista explícita `NEVIX_FIREBASE_TEST_EMAILS`. No generar, pegar ni guardar claves privadas en GitHub o en el chat. No activar esta modalidad hasta contar con una previsualización protegida, reglas verificadas, aprobación para crear cuentas de ensayo y un procedimiento para eliminar *solo* sus datos. La lista de correos restringe la API de perfil, no sustituye un control de acceso al proyecto de Firebase Auth; no exponer públicamente la previsualización. Asegurar también los dominios de retorno autorizados y el envío real de correo. El SDK web se carga con versión fijada desde el CDN oficial.
+El código tiene una modalidad `NEVIX_FIREBASE_MODE=authorized-test` que exige origen HTTPS, proyecto exacto `nevix-tv-ea0af`, secreto `NEVIX_FIREBASE_SERVICE_ACCOUNT_JSON`, configuración web pública `NEVIX_FIREBASE_WEB_CONFIG` y una lista explícita `NEVIX_FIREBASE_TEST_EMAILS`. No generar, pegar ni guardar claves privadas en GitHub o en el chat. No activar esta modalidad hasta contar con una previsualización protegida, reglas verificadas, aprobación para crear cuentas de ensayo y un procedimiento para eliminar *solo* sus datos. La lista de correos restringe la API de perfil, no sustituye un control de acceso al proyecto de Firebase Auth; no exponer públicamente la previsualización. Asegurar también los dominios de retorno autorizados y el envío real de correo. El SDK web se carga con versión fijada desde el CDN oficial.
 
 ## Fases posteriores (bloquean el cambio público)
 
-1. Completar pruebas de emuladores y de navegador, y después pruebas autorizadas en `nevix-tv`. Verificar recepción de correos reales, plantillas, enlaces y cuotas.
+1. Completar pruebas de emuladores y de navegador, y después pruebas autorizadas en `nevix-tv-ea0af`. Verificar recepción de correos reales, plantillas, enlaces y cuotas.
 2. Recuperar acceso al Supabase original; crear copia de seguridad verificable de usuarios, perfiles, derechos Premium y mapeos Stripe antes de cualquier traslado. Auditar duplicados. Determinar el método de importación compatible de credenciales o establecer recuperación de contraseña. No fusionar cuentas solo por correo sin verificación de titularidad. No copiar contraseñas en texto plano.
 3. Implementar un puente de identidad auditado entre el identificador anterior y el UID Firebase; migrar perfiles y derechos con verificación por cuenta. Mantener privacidad, unicidad de cédulas, administrador autorizado y permisos de catálogo.
 4. Adaptar todas las dependencias de Supabase en `nevix-web` y `nevix-api` (sesión, catálogo, administrador, miembros y Stripe). Habilitar derechos Premium únicamente tras confirmación de facturación del servidor. Mantener íntegro el catálogo y almacenamiento existentes.
@@ -63,3 +63,7 @@ firebase emulators:exec --project demo-nevix-preview --only auth,firestore 'node
 ```
 
 **Límites de esta comprobación:** las seis pruebas son contra los emuladores reales, no contra los servicios cloud de NÉVIX. Aún no se ha comprobado la entrega de correo real, el frontend en un navegador ni el acceso al proyecto cloud. No está autorizada ni realizada la sustitución del backend de producción.
+
+## Proyecto cloud nuevo, 29 de diciembre de 2026
+
+El proyecto `nevix-tv-ea0af` fue creado en Firebase (Spark, USD 0), con proveedor correo/contraseña habilitado, Firestore Standard en `nam5` en modo producción cerrado y app web `NEVIX TV Web` registrada. El entorno autorizado sigue desactivado; faltan credenciales del servidor configuradas como secreto, control de acceso de staging, dominio autorizado y ensayo cloud real. No se ha recuperado ni migrado ningún usuario histórico; no modificar producción ni VOYGO.
