@@ -47,3 +47,19 @@ El código tiene una modalidad `NEVIX_FIREBASE_MODE=authorized-test` que exige o
 5. Pruebas de regresión: acceso de usuarios antiguos, registro de nuevos, recuperación, administración, reproducción, contabilización de publicidad, Stripe y plan Premium, además de revisión de seguridad. Realizar transición reversible después de aprobación explícita. Mantener el branch `nevix-tv-live` como base hasta entonces.
 
 Documentación oficial: https://firebase.google.com/docs/auth/web/password-auth ; https://firebase.google.com/docs/auth/admin/verify-id-tokens ; https://firebase.google.com/docs/emulator-suite/ .
+
+## Verificación realizada el 29 de diciembre de 2026
+
+* 10 pruebas unitarias pasaron. Se comprobó que los 13 archivos originales en la rama de migración coincidían exactamente con los archivos locales probados.
+* 6 verificaciones adicionales pasaron contra Firebase Authentication Emulator y Cloud Firestore Emulator (CLI 14.17.0, Firestore Emulator 1.19.8, JDK 21, Node 24). No se usaron credenciales, datos ni proyectos reales. No se modificó VOYGO ni la rama de producción.
+* El script `emulator-test.mjs` reproduce estas verificaciones: bloqueo del perfil sin correo confirmado, alta/confirmación e inicio de sesión, guardado/reintentos de perfil, rechazo de cédula duplicada, rechazo de acceso directo a Firestore y recuperación de contraseña conservando el perfil.
+
+Para reproducir con Firebase CLI y JDK compatibles instalados, desde esta carpeta:
+
+```sh
+npm ci
+npm test
+firebase emulators:exec --project demo-nevix-preview --only auth,firestore 'node emulator-test.mjs'
+```
+
+**Límites de esta comprobación:** las seis pruebas son contra los emuladores reales, no contra los servicios cloud de NÉVIX. Aún no se ha comprobado la entrega de correo real, el frontend en un navegador ni el acceso al proyecto cloud. No está autorizada ni realizada la sustitución del backend de producción.
