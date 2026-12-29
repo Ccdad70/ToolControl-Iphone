@@ -38,7 +38,7 @@ async function work(fn){if(busy)return;busy=true;document.querySelectorAll('butt
 const continueUrl=()=>({url:origin+'/',handleCodeInApp:false});
 async function init(){
  const res=await fetch('/api/config',{cache:'no-store'});if(!res.ok)throw Error('config unavailable');const cfg=await res.json();
- if(cfg.origin!==location.origin||cfg.firebase.projectId!==(cfg.emulator?'demo-nevix-preview':'nevix-tv')) throw Error('Invalid config');
+ if(cfg.origin!==location.origin||cfg.firebase.projectId!==(cfg.emulator?'demo-nevix-preview':'nevix-tv-ea0af')) throw Error('Invalid config');
  auth=getAuth(initializeApp(cfg.firebase));if(cfg.emulator)connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});auth.languageCode='es';origin=cfg.origin;
  document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{if(!busy){setMode(b.dataset.mode);say('');}}));
  form.addEventListener('submit',e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));void work(async()=>{
