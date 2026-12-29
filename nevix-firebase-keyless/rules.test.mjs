@@ -1,0 +1,20 @@
+import {before,after,test} from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
+import {doc,getDoc,collection,getDocs,setDoc,updateDoc,deleteDoc,writeBatch,serverTimestamp} from 'firebase/firestore';
+const projectId='demo-nevix-keyless';
+let env;
+const digest=id=>createHash('sha256').update(id).digest('hex').toUpperCase();
+const actor=(uid,verified=true)=>env.authenticatedContext(uid,{email:uid+'@example.com',email_verified:verified,firebase:{sign_in_provider:'password'}}).firestore();
+const profile=(uid,id='V12345678',extra={})=>({uid,identity:id,firstName:'María',lastName:'Pérez',phone:'+584121234567',consent:true,privacyVersion:'firebase-v1',createdAt:serverTimestamp(),...extra});
+const p=(db,uid)=>doc(db,'nevix_firebase_profiles',uid);
+const i=(db,id)=>doc(db,'nevix_firebase_identity_index',digest(id));
+async function register(db,uid,id,extra={},hash=digest(id)){const b=writeBatch(db);b.set(p(db,uid),profile(uid,id,extra));b.set(doc(db,'nevix_firebase_identity_index',hash),{uid});return b.commit();}
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{rules:await readFile(new URL('./firestore.rules',import.meta.url),'utf8'),host:'127.0.0.1',port:8080}});await env.clearFirestore();});
+after(async()=>{if(env)await env.cleanup()});
+test('verified user creates profile plus unique index and reads own data',async()=>{const a=actor('a');await assertSucceeds(register(a,'a','V12345678'));await assertSucceeds(getDoc(p(a,'a')));});
+test('anonymous and unverified callers cannot read or create',async()=>{const n=env.unauthenticatedContext().firestore(),b=actor('b',false);await assertFails(getDoc(p(n,'a')));await assertFails(register(b,'b','V22345678'));await assertFails(getDoc(p(b,'b')));});
+test('other users cannot read, list, update or delete profiles or read index',async()=>{const a=actor('a'),c=actor('c');await assertFails(getDoc(p(c,'a')));await assertFails(getDocs(collection(c,'nevix_firebase_profiles')));await assertFails(getDoc(i(a,'V12345678')));await assertFails(updateDoc(p(a,'a'),{firstName:'Nuevo'}));await assertFails(deleteDoc(p(a,'a')));});
+test('identity cannot be reserved twice or bypassed by forged hash',async()=>{const c=actor('c');await assertFails(register(c,'c','V12345678'));await assertFails(register(c,'c','V32345678',{},digest('V42345678')));await assertSucceeds(register(c,'c','V32345678'));});
+test('profile without index, index alone, forged UID and elevated role denied',async()=>{const d=actor('d');await assertFails(setDoc(p(d,'d'),profile('d','V42345678')));await assertFails(setDoc(i(d,'V42345678'),{uid:'d'}));await assertFails(register(d,'d','V42345678',{uid:'a'}));await assertFails(register(d,'d','V42345678',{plan:'premium'}));await assertFails(register(d,'d','V42345678',{phone:'123'}));await assertFails(setDoc(doc(d,'nevix_entitlements','d'),{plan:'premium'}));});

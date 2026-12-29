@@ -1,5 +1,7 @@
 // NÉVIX TV — official managed authentication.
 import { connectNevix } from './nevix-session.mjs';
+// Legacy account pages never select a Firebase session implicitly.
+try{localStorage.removeItem('nevix-auth-provider-v2');}catch{}
 async function init(){
 const form=document.querySelector('#account-form');
 const status=document.querySelector('#account-status');
@@ -232,3 +234,4 @@ await loadAccount();
 document.querySelector('#account-fields').disabled=false;
 }
 init().catch(()=>{document.querySelector('#account-status').textContent='No se pudo iniciar el servicio de cuentas. Recarga la página y vuelve a intentarlo.';});
+

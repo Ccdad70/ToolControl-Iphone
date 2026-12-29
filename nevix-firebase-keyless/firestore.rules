@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function profilePath(uid) {
+      return /databases/$(database)/documents/nevix_firebase_profiles/$(uid);
+    }
+    function indexPath(hash) {
+      return /databases/$(database)/documents/nevix_firebase_identity_index/$(hash);
+    }
+    function validName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 80
+        && name.matches("^[\\p{L}\\p{M} .’'-]+$")
+        && name.matches(".*\\p{L}.*");
+    }
+    function validProfile(uid, data) {
+      return data.keys().hasAll(['uid','firstName','lastName','identity','phone','consent','privacyVersion','createdAt'])
+        && data.keys().hasOnly(['uid','firstName','lastName','identity','phone','consent','privacyVersion','createdAt'])
+        && data.uid == uid && validName(data.firstName) && validName(data.lastName)
+        && data.identity is string && data.identity.matches('^[VE][0-9]{5,9}$')
+        && data.phone is string && data.phone.matches('^\\+584[0-9]{9}$')
+        && data.consent == true && data.privacyVersion == 'firebase-v1'
+        && data.createdAt == request.time;
+    }
+    match /nevix_firebase_profiles/{uid} {
+      allow get: if verified(uid);
+      allow create: if verified(uid) && validProfile(uid,request.resource.data)
+        && !exists(indexPath(hashing.sha256(request.resource.data.identity).toHexString()))
+        && getAfter(indexPath(hashing.sha256(request.resource.data.identity).toHexString())).data.uid == uid;
+      allow list, update, delete: if false;
+    }
+    match /nevix_firebase_identity_index/{hash} {
+      allow create: if request.auth != null && verified(request.auth.uid)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && !exists(profilePath(request.auth.uid))
+        && validProfile(request.auth.uid,getAfter(profilePath(request.auth.uid)).data)
+        && hash == hashing.sha256(getAfter(profilePath(request.auth.uid)).data.identity).toHexString();
+      allow read, update, delete: if false;
+    }
+    // All other data, including entitlements/administration/legacy preview, stays private.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

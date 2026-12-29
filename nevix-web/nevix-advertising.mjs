@@ -1,7 +1,7 @@
 import {createAdClock} from './ad-clock.mjs';
 import {createImaBreakPlayer} from './nevix-ima-break.mjs?v=production1';
 const API='https://nevix-catalog-api.onrender.com/api/private/ad-settings';
-export function createNevixAdvertising(sb){
+export function createNevixAdvertising(sb,{resolvePremium}={}){
  const clock=createAdClock({intervalSeconds:1500});
  let policy=null,premium=null,video=null,source='',lastPosition=null,cleanup=()=>{},busy=false,revision=0,refreshing=null;
  let note='',adapter=null,breakSerial=0,breakRunning=false;
@@ -53,6 +53,7 @@ export function createNevixAdvertising(sb){
   };
   const loadPlan=async()=>{
    try{
+    if(resolvePremium){const result=await resolvePremium();if(version!==revision)return;if(typeof result!=='boolean')throw Error('invalid plan');premium=result;syncAdapter();return;}
     const user=await sb.auth.getUser();
     if(user.error||!user.data.user?.id)throw Error('session unavailable');
     const plan=await sb.from('nevix_entitlements').select('premium_until').eq('user_id',user.data.user.id).maybeSingle();
@@ -124,3 +125,4 @@ export function createNevixAdvertising(sb){
  void refresh();
  return {attach,detach,renderAdmin,refresh};
 }
+

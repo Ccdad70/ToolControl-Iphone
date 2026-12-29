@@ -1,5 +1,6 @@
+import {isNevixFirebaseToken,authorizeFirebaseCatalogue} from './firebase-catalog-auth.mjs';
 // NEVIX catalog authorization: validate remotely with Supabase; never trust client claims.
-export async function authorizeCatalogue(header,config,request=fetch,timeout=ms=>AbortSignal.timeout(ms)){
+export async function authorizeLegacyCatalogue(header,config,request=fetch,timeout=ms=>AbortSignal.timeout(ms)){
  const token=typeof header==='string'&&header.startsWith('Bearer ')?header.slice(7):'';
  if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||token.length>16000)return 401;
  if(config?.supabaseUrl!=='https://phifevfjzjbnmhjtdeeq.supabase.co'||typeof config.publishableKey!=='string'||!config.publishableKey.startsWith('sb_publishable_'))return 503;
@@ -19,3 +20,8 @@ export async function authorizeCatalogue(header,config,request=fetch,timeout=ms=
   return Array.isArray(profile)&&profile.length===1&&profile[0].user_id===user.id?200:403;
  }catch{return 503;}
 }
+
+export async function authorizeCatalogue(header,config,request=fetch,timeout=ms=>AbortSignal.timeout(ms)){
+ return isNevixFirebaseToken(header)?authorizeFirebaseCatalogue(header,request,timeout):authorizeLegacyCatalogue(header,config,request,timeout);
+}
+

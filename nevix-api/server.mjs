@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { authorizeCatalogue } from './catalog-auth.mjs';
+import { authorizeCatalogue, authorizeLegacyCatalogue } from './catalog-auth.mjs';
 import { createTestBilling } from './stripe-test.mjs';
 import { createLiveBilling } from './stripe-live.mjs';
 import { authorizeAdministrator } from './admin-auth.mjs';
@@ -172,9 +172,9 @@ async function movieLink(id){
  });
 }
 const privateFilms=createPrivateFilmService({send,tmdbTitle,tmdbSearchPoster,origin:ORIGIN});
-const billing=createTestBilling({origin:ORIGIN,authConfig:nevixAuthConfig,authorize:authorizeCatalogue,send});
+const billing=createTestBilling({origin:ORIGIN,authConfig:nevixAuthConfig,authorize:authorizeLegacyCatalogue,send});
 
-const liveBilling=createLiveBilling({origin:ORIGIN,authConfig:nevixAuthConfig,authorize:authorizeCatalogue,send});
+const liveBilling=createLiveBilling({origin:ORIGIN,authConfig:nevixAuthConfig,authorize:authorizeLegacyCatalogue,send});
 const server=http.createServer(async(req,res)=>{
  if(req.method==='OPTIONS'){
   if(String(req.url||'').startsWith('/api/private/upload/part'))
@@ -303,3 +303,4 @@ async function checkCatalogHealth(){
  }
 }
 void checkCatalogHealth();
+
