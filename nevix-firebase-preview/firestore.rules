@@ -1,0 +1,8 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Preview data is accessed exclusively through the authenticated server.
+    // Never expose cédula, phone, entitlement, or identity index to clients.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
